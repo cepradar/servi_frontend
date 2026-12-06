@@ -16,10 +16,11 @@ import {
 } from '@heroicons/react/24/outline';
 
 // ─── Constantes ────────────────────────────────────────────────────────────────
-const TIPOS_REPORTE = ['FACTURA', 'ORDEN_SERVICIO', 'INVENTARIO', 'TECNICO', 'OTRO'];
+const TIPOS_REPORTE = ['FACTURA', 'FACTURA_ELECTRONICA', 'ORDEN_SERVICIO', 'INVENTARIO', 'TECNICO', 'OTRO'];
 
 const TIPO_LABELS = {
   FACTURA: 'Factura',
+  FACTURA_ELECTRONICA: 'Factura Electrónica',
   ORDEN_SERVICIO: 'Orden de Servicio',
   INVENTARIO: 'Inventario',
   TECNICO: 'Técnico',
@@ -28,6 +29,7 @@ const TIPO_LABELS = {
 
 const TIPO_COLORS = {
   FACTURA: 'bg-blue-100 text-blue-800',
+  FACTURA_ELECTRONICA: 'bg-emerald-100 text-emerald-800',
   ORDEN_SERVICIO: 'bg-purple-100 text-purple-800',
   INVENTARIO: 'bg-green-100 text-green-800',
   TECNICO: 'bg-orange-100 text-orange-800',
