@@ -1675,7 +1675,7 @@ export default function OrdenServicio() {
                     disabled={loading || ventaItems.length === 0}
                     className="w-full py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50"
                   >
-                    {loading ? "Registrando..." : "Registrar Venta"}
+                    {loading ? "Asociando..." : "Asociar a la orden"}
                   </button>
                 </div>
                 <div>
