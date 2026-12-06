@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from './utils/axiosConfig';
+import { usePermissions } from './utils/PermissionsContext';
+import FacturacionConfigPanel from './FacturacionConfigPanel';
+import dashboardService from '../api/services/dashboardService';
+import { useToast } from './ui/Toast';
 import {
   IdentificationIcon,
   ShieldCheckIcon,
@@ -7,6 +11,7 @@ import {
   TagIcon,
   ArchiveBoxIcon,
   BuildingOfficeIcon,
+  ReceiptPercentIcon,
   PlusIcon,
   PencilSquareIcon,
   TrashIcon,
@@ -50,6 +55,7 @@ const ENTITIES = [
     ],
     colorField: 'color',
     boolField: 'active',
+    startScreenColumn: true,
     columns: [
       { key: 'name', label: 'Rol', cls: 'font-semibold w-32' },
       { key: 'description', label: 'Descripción' },
@@ -66,6 +72,29 @@ const ENTITIES = [
     pk: 'id',
     fields: [
       { key: 'nombre', label: 'Nombre', placeholder: 'Nevera, Lavadora…', required: true },
+      { key: 'descripcion', label: 'Descripción', placeholder: 'Opcional' },
+    ],
+    boolField: 'activo',
+    columns: [
+      { key: 'nombre', label: 'Nombre' },
+      { key: 'descripcion', label: 'Descripción' },
+    ],
+  },
+  {
+    id: 'cat-servicios',
+    label: 'Categorías de servicios',
+    Icon: TagIcon,
+    perm: 'config.service-cat.read',
+    createPerm: 'config.service-cat.create',
+    updatePerm: 'config.service-cat.update',
+    deletePerm: 'config.service-cat.delete',
+    list: () => api.get('/api/categorias-servicio/listar-todas'),
+    create: (data) => api.post('/api/categorias-servicio', data),
+    update: (item, data) => api.put(`/api/categorias-servicio/${item.id}`, data),
+    remove: (item) => api.delete(`/api/categorias-servicio/${item.id}`),
+    pk: 'id',
+    fields: [
+      { key: 'nombre', label: 'Nombre', placeholder: 'DIAGNOSTICO, REPARACION…', required: true },
       { key: 'descripcion', label: 'Descripción', placeholder: 'Opcional' },
     ],
     boolField: 'activo',
@@ -117,10 +146,82 @@ const ENTITIES = [
     Icon: BuildingOfficeIcon,
     special: 'empresa',
   },
+  {
+    id: 'facturacion',
+    label: 'Configuración de facturación',
+    Icon: ReceiptPercentIcon,
+    special: 'facturacion',
+    perm: 'config.billing.read',
+  },
 ];
+
+// ── Pantalla de inicio por rol (columna de Roles de usuario) ──────────────
+const START_SCREENS = [
+  { value: 'DASHBOARD', label: 'Dashboard' },
+  { value: 'WELCOME', label: 'Bienvenida' },
+  { value: 'CUSTOM', label: 'Personalizada' },
+];
+
+function StartScreenCell({ role }) {
+  const { toast } = useToast();
+  const [value, setValue] = useState('');
+  const [configJson, setConfigJson] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await dashboardService.getConfig(role);
+        if (!active) return;
+        setValue(res?.data?.startScreen || 'DASHBOARD');
+        setConfigJson(res?.data?.configJson || '');
+      } catch {
+        if (active) setValue('DASHBOARD');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [role]);
+
+  const handleChange = async (e) => {
+    const next = e.target.value;
+    const previous = value;
+    setValue(next);
+    setSaving(true);
+    try {
+      await dashboardService.setConfig(role, { startScreen: next, configJson });
+      toast.success(`Pantalla de inicio de ${role} actualizada.`);
+    } catch (err) {
+      setValue(previous);
+      toast.error(err?.message || 'No se pudo guardar la pantalla de inicio.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <select
+      aria-label={`Pantalla de inicio de ${role}`}
+      value={value}
+      onChange={handleChange}
+      disabled={loading || saving}
+      className="h-7 px-2 text-sm border border-gray-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60"
+    >
+      {loading && <option value="">Cargando…</option>}
+      {START_SCREENS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+    </select>
+  );
+}
 
 // ── Sección genérica CRUD ─────────────────────────────────────────────────
 function GenericCrudSection({ entity }) {
+  const { permissions } = usePermissions();
+  const canCreate = !entity.createPerm || permissions.includes(entity.createPerm);
+  const canUpdate = !entity.updatePerm || permissions.includes(entity.updatePerm);
+  const canDelete = !entity.deletePerm || permissions.includes(entity.deletePerm);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -240,13 +341,15 @@ function GenericCrudSection({ entity }) {
           <h3 className="text-base font-semibold text-gray-800">{entity.label}</h3>
           <p className="text-xs text-gray-400">{items.length} registro{items.length !== 1 ? 's' : ''}</p>
         </div>
-        <button
-          onClick={() => { setShowForm((v) => !v); setEditingPk(null); }}
-          className="flex items-center gap-1.5 h-8 px-3 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors"
-        >
-          <PlusIcon className="h-4 w-4" />
-          Nuevo
-        </button>
+        {canCreate && (
+          <button
+            onClick={() => { setShowForm((v) => !v); setEditingPk(null); }}
+            className="flex items-center gap-1.5 h-8 px-3 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors"
+          >
+            <PlusIcon className="h-4 w-4" />
+            Nuevo
+          </button>
+        )}
       </div>
 
       {/* Formulario de creación */}
@@ -320,6 +423,9 @@ function GenericCrudSection({ entity }) {
                     {col.label}
                   </th>
                 ))}
+                {entity.startScreenColumn && (
+                  <th className="px-3 py-2 text-left text-xs font-semibold text-gray-600 w-44">Pantalla de inicio</th>
+                )}
                 {entity.boolField && (
                   <th className="px-3 py-2 text-center text-xs font-semibold text-gray-600 w-16">Activo</th>
                 )}
@@ -347,6 +453,11 @@ function GenericCrudSection({ entity }) {
                         ) : renderCell(item, col)}
                       </td>
                     ))}
+                    {entity.startScreenColumn && (
+                      <td className="px-3 py-2">
+                        <StartScreenCell role={pk} />
+                      </td>
+                    )}
                     {/* bool column */}
                     {entity.boolField && (
                       <td className="px-3 py-2 text-center">
@@ -386,12 +497,16 @@ function GenericCrudSection({ entity }) {
                         </div>
                       ) : (
                         <div className="flex gap-1 justify-end">
-                          <button onClick={() => startEdit(item)} title="Editar" className="h-7 w-7 flex items-center justify-center rounded hover:bg-blue-100 text-blue-600">
-                            <PencilSquareIcon className="h-4 w-4" />
-                          </button>
-                          <button onClick={() => handleDelete(item)} title="Eliminar" className="h-7 w-7 flex items-center justify-center rounded hover:bg-red-100 text-red-500">
-                            <TrashIcon className="h-4 w-4" />
-                          </button>
+                          {canUpdate && (
+                            <button onClick={() => startEdit(item)} title="Editar" className="h-7 w-7 flex items-center justify-center rounded hover:bg-blue-100 text-blue-600">
+                              <PencilSquareIcon className="h-4 w-4" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button onClick={() => handleDelete(item)} title="Eliminar" className="h-7 w-7 flex items-center justify-center rounded hover:bg-red-100 text-red-500">
+                              <TrashIcon className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>
@@ -430,6 +545,15 @@ async function fetchLogoUrl(companyId, slot) {
   } catch {
     return null;
   }
+}
+
+function getRequestErrorMessage(error) {
+  const data = error?.response?.data;
+  if (typeof data === 'string' && data.trim()) return data;
+  if (data && typeof data === 'object') {
+    return data.error || data.message || error.message;
+  }
+  return error?.message || 'Error desconocido';
 }
 
 function LogoSlot({ label, url, onUpload, uploading }) {
@@ -541,9 +665,7 @@ function EmpresaSection() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      await api.post(`/api/company/${company.id}/${slot}`, fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      await api.post(`/api/company/${company.id}/${slot}`, fd);
       // Recarga sólo la imagen actualizada
       const newUrl = await fetchLogoUrl(company.id, slot);
       if (slot === 'logo') {
@@ -553,7 +675,7 @@ function EmpresaSection() {
       }
       setMsg('Imagen actualizada.');
     } catch (err) {
-      setMsg('Error al subir imagen: ' + (err?.response?.data || err.message));
+      setMsg(`Error al subir imagen: ${getRequestErrorMessage(err)}`);
     } finally {
       setUploading(false);
     }
@@ -573,7 +695,7 @@ function EmpresaSection() {
       }
       setMsg('Guardado correctamente.');
     } catch (err) {
-      setMsg('Error al guardar: ' + (err?.response?.data || err.message));
+      setMsg(`Error al guardar: ${getRequestErrorMessage(err)}`);
     } finally {
       setSaving(false);
     }
@@ -631,8 +753,10 @@ function EmpresaSection() {
 
 // ── Componente principal ──────────────────────────────────────────────────
 export default function MiscManager() {
+  const { permissions } = usePermissions();
+  const entities = ENTITIES.filter((e) => !e.perm || permissions.includes(e.perm));
   const [activeId, setActiveId] = useState(ENTITIES[0].id);
-  const active = ENTITIES.find((e) => e.id === activeId) || ENTITIES[0];
+  const active = entities.find((e) => e.id === activeId) || entities[0];
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-4 min-h-0">
@@ -642,7 +766,7 @@ export default function MiscManager() {
           Misceláneas
         </div>
         <div className="divide-y divide-gray-100">
-          {ENTITIES.map(({ id, label, Icon }) => (
+          {entities.map(({ id, label, Icon }) => (
             <button
               key={id}
               onClick={() => setActiveId(id)}
@@ -663,6 +787,8 @@ export default function MiscManager() {
       <div className="border border-gray-200 rounded-lg p-4">
         {active.special === 'empresa' ? (
           <EmpresaSection />
+        ) : active.special === 'facturacion' ? (
+          <FacturacionConfigPanel />
         ) : (
           <GenericCrudSection key={active.id} entity={active} />
         )}

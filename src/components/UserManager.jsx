@@ -72,6 +72,7 @@ const UserForm = ({ formData, handleInputChange, handleFormSubmit, editingId, ha
               placeholder="Contraseña"
               value={formData.password || ''}
               onChange={handleInputChange}
+              minLength={8}
               className="w-full px-3 py-2 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
               required
               aria-invalid={false}

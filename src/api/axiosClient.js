@@ -17,12 +17,22 @@ const axiosClient = axios.create({
 // ─── Request interceptor ────────────────────────────────────────────────────
 axiosClient.interceptors.request.use(
   (config) => {
-    // Los endpoints de autenticación no necesitan token
-    const isAuthEndpoint =
-      config.url?.includes('/auth/login') ||
-      config.url?.includes('/auth/register');
+    const pageOrigin = globalThis.location?.origin || 'http://localhost';
+    const trustedApiBase = new URL(env.API_BASE_URL || '/', pageOrigin);
+    const requestBase = new URL(config.baseURL || trustedApiBase, pageOrigin);
+    const requestUrl = new URL(config.url || '', requestBase);
+    if (requestUrl.origin !== trustedApiBase.origin) {
+      return Promise.reject(new Error('Requests to untrusted API origins are not permitted'));
+    }
 
-    if (isAuthEndpoint) {
+    const configuredPath = config.url?.startsWith('http')
+      ? requestUrl.pathname
+      : `/${(config.url || '').replace(/^\/+/, '').split('?')[0]}`;
+    const isPublicAuthEndpoint =
+      configuredPath === '/auth/login' ||
+      configuredPath === '/auth/register-client';
+
+    if (isPublicAuthEndpoint || /^\/api\/public\//.test(configuredPath)) {
       config.silent = true;
       return config;
     }
@@ -47,32 +57,23 @@ axiosClient.interceptors.response.use(
     const status = error.response?.status;
 
     if (status === 401) {
-      const isSaleOperation = error.config?.url?.includes('/api/ventas/orden/');
-      if (isSaleOperation) {
-        const enhanced = new Error(
-          'La sesión no es válida para registrar productos. Cierra sesión e inicia sesión nuevamente.'
-        );
-        enhanced.status = 401;
-        enhanced.originalError = error;
-        console.error('[axios] 401 en operación de venta; se conserva el diagnóstico.', error.config?.url);
-        return Promise.reject(enhanced);
-      }
-
       // Token expirado o inválido → limpiar sesión y redirigir al login
       localStorage.removeItem('authToken');
       localStorage.removeItem('userRole');
       localStorage.removeItem('username');
       localStorage.removeItem('userSedes');
       localStorage.removeItem('sedeActual');
-      // Evitar bucles: si ya estamos en /login no volvemos a redirigir
-      try {
-        const currentPath = window.location && window.location.pathname;
-        console.error('[axios] 401 on', error.config?.url, 'currentPath=', currentPath);
-        if (currentPath !== '/login') {
-          window.location.replace('/login');
-        }
-      } catch (e) {
-        // ignore errors when accessing window in some environments
+      window.dispatchEvent(new Event('auth-session-changed'));
+      // Evitar bucles y no sacar al visitante del landing público
+      const publicPaths = ['/login', '/', '/carrito'];
+      const isPublicRequest = /^\/?(api\/)?public\//.test((error.config?.url || '').replace(/^https?:\/\/[^/]+/, '').replace(/^\/+/, ''))
+        || /(^|\/)api\/company\/\d+\/logo/.test(error.config?.url || '');
+      if (
+        typeof window !== 'undefined'
+        && !isPublicRequest
+        && !publicPaths.includes(window.location.pathname)
+      ) {
+        window.location.replace('/login');
       }
       return Promise.reject(error);
     }
@@ -83,6 +84,8 @@ axiosClient.interceptors.response.use(
         error.response?.data?.error || 'No tienes permisos para realizar esta acción.';
       const enhanced = new Error(serverMsg);
       enhanced.status = 403;
+      enhanced.response = error.response;
+      enhanced.config = error.config;
       enhanced.originalError = error;
       return Promise.reject(enhanced);
     }

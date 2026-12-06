@@ -4,6 +4,8 @@ SPA construida con **React 19 · Vite · Tailwind CSS**.
 
 Interfaz de usuario para el Sistema de Gestión de Inventario: autenticación JWT, inventario, ventas, órdenes de servicio, clientes, reportes, auditoría y configuración.
 
+El catálogo público permite agregar productos a un carrito persistido en el navegador. Los visitantes conservan su selección y reciben opciones para iniciar sesión o crear una cuenta. Tras autenticarse con el rol `CLIENTE`, llegan al dashboard principal con el módulo Ecommerce disponible, desde donde pueden continuar el carrito y consultar solo sus compras. El checkout requiere un perfil de cliente registrado; crea una solicitud de venta pendiente, no procesa pagos ni solicita dirección de entrega. El stock se actualiza únicamente cuando el personal confirma el pago.
+
 ---
 
 ## Tabla de Contenidos

@@ -6,10 +6,12 @@ import {
   Cog6ToothIcon,
   DocumentTextIcon,
   ShoppingCartIcon,
+  ShoppingBagIcon,
   UserGroupIcon,
   ClipboardDocumentListIcon,
   XMarkIcon,
   HomeIcon,
+  ReceiptPercentIcon,
 } from '@heroicons/react/24/outline';
 import { useMobile } from '../hooks/useMobile';
 
@@ -19,7 +21,9 @@ const NAV_ITEMS = [
   { key: 'inventory',        label: 'Inventario',           icon: ArchiveBoxIcon,            permission: 'inventory.read' },
   { key: 'clients',          label: 'Clientes',             icon: UserGroupIcon,             permission: 'clients.read' },
   { key: 'sales',            label: 'Ventas',               icon: ShoppingCartIcon,          permission: 'sales.read' },
+  { key: 'ecommerce',        label: 'Ecommerce',             icon: ShoppingBagIcon,           permission: 'ecommerce.read' },
   { key: 'ordenes-servicio', label: 'Órdenes de Servicio',  icon: ClipboardDocumentListIcon, permission: 'orders.read' },
+  { key: 'invoices',         label: 'Facturación',          icon: ReceiptPercentIcon,        permission: 'invoices.read' },
   { key: 'audit',            label: 'Auditoría',            icon: DocumentTextIcon,          permission: 'audit.read' },
   {
     key: 'settings',
@@ -64,6 +68,7 @@ function Sidebar({
   toggleSidebar,
   sidebarRef,
   userName,
+  userRole,
   permissions = [],
 }) {
   const can = (code) => permissions.includes(code);
@@ -89,6 +94,7 @@ function Sidebar({
   }, [isMobile, isExpanded]);
 
   const visibleItems = NAV_ITEMS.filter((item) => {
+    if (item.role) return item.role === userRole;
     if (!item.permission && !item.customCan) return true;
     if (item.customCan) return item.customCan(permissions);
     return can(item.permission);
@@ -200,4 +206,3 @@ function Sidebar({
 }
 
 export default Sidebar;
-

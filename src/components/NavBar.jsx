@@ -10,6 +10,7 @@ const MODULE_TITLES = {
   sales:             'Ventas',
   clients:           'Clientes',
   'ordenes-servicio':'Órdenes',
+  invoices:          'Facturación',
   settings:          'Configuración',
   home:              'Inicio',
 };

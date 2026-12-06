@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import api from './utils/axiosConfig';
 import { usePermissions } from './utils/PermissionsContext';
 import ReportesModule from './ReportesModule';
-import dashboardService from '../api/services/dashboardService';
 import MiscManager from './MiscManager';
 import SedesManager from './SedesManager';
 import {
@@ -10,7 +9,9 @@ import {
   ArchiveBoxIcon,
   UserGroupIcon,
   ShoppingCartIcon,
+  ShoppingBagIcon,
   ClipboardDocumentListIcon,
+  ReceiptPercentIcon,
   DocumentTextIcon,
   Cog6ToothIcon,
   ChevronDownIcon,
@@ -26,16 +27,18 @@ import {
 const CONFIG_OPTIONS = [
   { id: 'permisos',      label: 'Permisos por rol',                perm: 'config.roles.read',          Icon: ShieldCheckIcon },
   { id: 'reportes',      label: 'Reportes',                        perm: 'reports.read',               Icon: DocumentChartBarIcon },
-  { id: 'misc',          label: 'Misceláneas',                     perm: 'config.user-types.read',     Icon: ArchiveBoxIcon },
+  { id: 'misc',          label: 'Misceláneas',                     perm: 'config.user-types.read',     anyPerm: ['config.user-types.read', 'config.document-types.read', 'config.appliance-cat.read', 'config.product-cat.read', 'config.service-cat.read', 'config.company.read', 'config.billing.read'], Icon: ArchiveBoxIcon },
   { id: 'sedes',         label: 'Sedes',                           perm: 'config.sedes.read',          Icon: BuildingOffice2Icon },
 ];
 
 const MODULE_CONFIG = [
   { key: 'users',     label: 'Usuarios',            Icon: UsersIcon },
   { key: 'inventory', label: 'Inventario',          Icon: ArchiveBoxIcon },
+  { key: 'ecommerce', label: 'Ecommerce',            Icon: ShoppingBagIcon },
   { key: 'clients',   label: 'Clientes',            Icon: UserGroupIcon },
   { key: 'sales',     label: 'Ventas',              Icon: ShoppingCartIcon },
   { key: 'orders',    label: 'Órdenes de Servicio', Icon: ClipboardDocumentListIcon },
+  { key: 'invoices',  label: 'Facturación Electrónica', Icon: ReceiptPercentIcon },
   { key: 'audit',     label: 'Auditoría',           Icon: DocumentTextIcon },
   { key: 'config',    label: 'Configuración',       Icon: Cog6ToothIcon },
 ];
@@ -45,8 +48,10 @@ const CONFIG_CATEGORY_CONFIG = [
   { key: 'document-types', label: 'Tipos de documento',              Icon: DocumentTextIcon,      group: 'misc' },
   { key: 'appliance-cat',  label: 'Categorías de electrodomésticos', Icon: WrenchScrewdriverIcon, group: 'misc' },
   { key: 'product-cat',    label: 'Categorías de productos',         Icon: TagIcon,               group: 'misc' },
+  { key: 'service-cat',    label: 'Categorías de servicios',         Icon: TagIcon,               group: 'misc' },
   { key: 'roles',          label: 'Permisos por rol',                Icon: ShieldCheckIcon },
   { key: 'company',        label: 'Empresa',                         Icon: BuildingOfficeIcon,    group: 'misc' },
+  { key: 'billing',        label: 'Configuración de facturación',    Icon: ReceiptPercentIcon,    group: 'misc' },
   { key: 'reports',        label: 'Reportes',                        Icon: DocumentChartBarIcon },
 ];
 
@@ -68,7 +73,7 @@ function ModuleCheckbox({ allActive, someActive, onChange }) {
 }
 
 export default function ConfigDashboard() {
-  const { permissions } = usePermissions();
+  const { permissions, reload: reloadPermissions } = usePermissions();
   const can = (c) => permissions.includes(c);
 
   const [activeOption, setActiveOption] = useState('permisos');
@@ -86,9 +91,6 @@ export default function ConfigDashboard() {
   const [allPerms, setAllPerms] = useState([]);
   const [rolePerms, setRolePerms] = useState([]);
   const [selectedRole, setSelectedRole] = useState('ADMIN');
-  const [startScreen, setStartScreen] = useState('DASHBOARD');
-  const [configJsonText, setConfigJsonText] = useState('');
-  const [loadingConfig, setLoadingConfig] = useState(false);
   const [roleForm, setRoleForm] = useState({ name: '', color: '#4f46e5', description: '' });
   const [loadingPerms, setLoadingPerms] = useState(false);
   const [expandedModules, setExpandedModules] = useState(() => {
@@ -129,7 +131,18 @@ export default function ConfigDashboard() {
     setLoadingPerms(true);
     try {
       const response = await api.get(`/api/permissions/role/${roleName}`);
-      setRolePerms(response.data || []);
+      const permissionsForRole = Array.isArray(response.data) ? response.data : [];
+      if (!permissionsForRole.some((permission) => permission.code === 'ecommerce.read')) {
+        permissionsForRole.push({
+          id: 'ecommerce.read',
+          code: 'ecommerce.read',
+          label: 'Ver Ecommerce',
+          moduleKey: 'ecommerce',
+          categoryKey: null,
+          assigned: false,
+        });
+      }
+      setRolePerms(permissionsForRole);
     } catch (err) {
       console.error('Error al cargar permisos del rol:', err);
     } finally {
@@ -145,20 +158,6 @@ export default function ConfigDashboard() {
   useEffect(() => {
     if (selectedRole) {
       fetchRolePermissions(selectedRole);
-      (async () => {
-        setLoadingConfig(true);
-        try {
-          const res = await dashboardService.getConfig(selectedRole);
-          if (res?.data) {
-            setStartScreen(res.data.startScreen || 'WELCOME');
-            setConfigJsonText(res.data.configJson || '');
-          }
-        } catch (err) {
-          console.error('Error cargando config dashboard:', err);
-        } finally {
-          setLoadingConfig(false);
-        }
-      })();
       setExpandedModules(() => {
         const s = {};
         MODULE_CONFIG.forEach((m) => { s[m.key] = true; });
@@ -190,10 +189,10 @@ export default function ConfigDashboard() {
     }
   };
 
-  const togglePermission = (permId) => {
+  const togglePermission = (permissionCode) => {
     setRolePerms((prev) =>
       prev.map((perm) =>
-        perm.id === permId ? { ...perm, assigned: !perm.assigned } : perm
+        perm.code === permissionCode ? { ...perm, assigned: !perm.assigned } : perm
       )
     );
   };
@@ -259,10 +258,13 @@ export default function ConfigDashboard() {
         reason: '',
       }));
       await api.put(`/api/permissions/role/${selectedRole}`, payload);
-      fetchRolePermissions(selectedRole);
+      await Promise.all([fetchRolePermissions(selectedRole), reloadPermissions()]);
     } catch (err) {
-      console.error('Error al guardar permisos:', err);
-      alert('No se pudieron guardar los permisos');
+      const errorMessage = typeof err.response?.data === 'string'
+        ? err.response.data
+        : err.message;
+      console.error('Error al guardar permisos:', errorMessage);
+      alert(`No se pudieron guardar los permisos: ${errorMessage}`);
     }
   };
 
@@ -311,7 +313,7 @@ export default function ConfigDashboard() {
         <div className="border border-gray-200 rounded-lg overflow-hidden">
           <div className="bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-700">Configuracion</div>
           <div className="divide-y divide-gray-200">
-            {CONFIG_OPTIONS.filter((opt) => can(opt.perm)).map((opt) => (
+            {CONFIG_OPTIONS.filter((opt) => opt.anyPerm ? opt.anyPerm.some(can) : can(opt.perm)).map((opt) => (
               <button
                 key={opt.id}
                 onClick={() => setActiveOption(opt.id)}
@@ -451,13 +453,13 @@ export default function ConfigDashboard() {
                                                 <div className="divide-y divide-gray-100">
                                                   {subCat.perms.map((perm) => (
                                                     <label
-                                                      key={perm.id}
+                                                      key={perm.code}
                                                       className="flex items-center gap-3 pl-24 pr-4 py-2 cursor-pointer hover:bg-blue-50 transition-colors"
                                                     >
                                                       <input
                                                         type="checkbox"
                                                         checked={perm.assigned ?? false}
-                                                        onChange={() => togglePermission(perm.id)}
+                                                        onChange={() => togglePermission(perm.code)}
                                                         className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 flex-shrink-0"
                                                       />
                                                       <div className="flex-1 min-w-0">
@@ -505,13 +507,13 @@ export default function ConfigDashboard() {
                                     <div className="divide-y divide-gray-100">
                                       {cat.perms.map((perm) => (
                                         <label
-                                          key={perm.id}
+                                          key={perm.code}
                                           className="flex items-center gap-3 pl-20 pr-4 py-2 cursor-pointer hover:bg-blue-50 transition-colors"
                                         >
                                           <input
                                             type="checkbox"
                                             checked={perm.assigned ?? false}
-                                            onChange={() => togglePermission(perm.id)}
+                                            onChange={() => togglePermission(perm.code)}
                                             className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 flex-shrink-0"
                                           />
                                           <div className="flex-1 min-w-0">
@@ -536,13 +538,13 @@ export default function ConfigDashboard() {
                           <div className="divide-y divide-gray-100">
                             {mod.perms.map((perm) => (
                               <label
-                                key={perm.id}
+                                key={perm.code}
                                 className="flex items-center gap-3 pl-14 pr-4 py-2.5 cursor-pointer hover:bg-blue-50 transition-colors"
                               >
                                 <input
                                   type="checkbox"
                                   checked={perm.assigned ?? false}
-                                  onChange={() => togglePermission(perm.id)}
+                                  onChange={() => togglePermission(perm.code)}
                                   className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 flex-shrink-0"
                                 />
                                 <div className="flex-1 min-w-0">
@@ -573,49 +575,6 @@ export default function ConfigDashboard() {
               </div>
             </div>
           )}
-
-          {/* Configuración de pantalla de inicio por rol */}
-          <div className="mt-6 p-4 border border-gray-100 rounded bg-gray-50">
-            <h4 className="text-sm font-semibold text-gray-800">Pantalla de inicio por rol</h4>
-            <p className="text-xs text-gray-500 mb-3">Selecciona la pantalla que verán los usuarios de este rol al iniciar sesión.</p>
-            <div className="flex items-center gap-2 mb-2">
-              <label className="text-sm text-gray-700">Rol</label>
-              <select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)} className="h-8 px-2 border rounded text-sm">
-                {roleOptions.map(r => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </div>
-            <div className="flex items-center gap-2 mb-2">
-              <label className="text-sm text-gray-700">Pantalla inicial</label>
-              <select value={startScreen} onChange={(e) => setStartScreen(e.target.value)} className="h-8 px-2 border rounded text-sm">
-                <option value="DASHBOARD">Dashboard</option>
-                <option value="WELCOME">Bienvenida</option>
-                <option value="CUSTOM">Personalizada (JSON)</option>
-              </select>
-            </div>
-            {startScreen === 'CUSTOM' && (
-              <div className="mb-2">
-                <label className="text-sm text-gray-700">JSON configuración (opcional)</label>
-                <textarea value={configJsonText} onChange={(e) => setConfigJsonText(e.target.value)} rows={4} className="w-full mt-1 p-2 border rounded text-xs font-mono" />
-              </div>
-            )}
-            <div className="flex justify-end">
-              <button
-                onClick={async () => {
-                  try {
-                    const payload = { startScreen, configJson: configJsonText };
-                    await dashboardService.setConfig(selectedRole, payload);
-                    alert('Configuración guardada');
-                  } catch (err) {
-                    console.error('Error al guardar config:', err);
-                    alert('No se pudo guardar la configuración');
-                  }
-                }}
-                className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm"
-              >
-                Guardar pantalla inicio
-              </button>
-            </div>
-          </div>
 
           {activeOption === 'reportes' && (
             <div className="-m-4">

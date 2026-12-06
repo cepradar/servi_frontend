@@ -145,6 +145,36 @@ export default function ProductList({
             filterable: false,
             render: (item) => (
               <div className="flex justify-center items-center gap-1 flex-nowrap">
+                {canUpdate && (
+                  <>
+                    <label className="cursor-pointer rounded p-1 text-xs text-blue-700 hover:bg-blue-50" title="Cargar o reemplazar fotografía">
+                      <span className="sr-only">Cargar fotografía para {item.name}</span>
+                      📷
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        className="sr-only"
+                        aria-label={`Cargar fotografía para ${item.name}`}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) actions.onUploadImage?.(item.id, file);
+                          event.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {item.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => actions.onDeleteImage?.(item.id)}
+                        className="rounded p-1 text-xs text-red-700 hover:bg-red-50"
+                        aria-label={`Eliminar fotografía de ${item.name}`}
+                        title="Eliminar fotografía"
+                      >
+                        Quitar foto
+                      </button>
+                    )}
+                  </>
+                )}
                 <ActionMenu
                   onEdit={() => onEdit(item.id)}
                   onDelete={() => onDelete(item.id)}

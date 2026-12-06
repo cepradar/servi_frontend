@@ -3,7 +3,7 @@ import AdminSidebar from './SideBar';
 import AdminNavbar  from './NavBar';
 import Modal        from './common/Modal';
 import Spinner      from './ui/Spinner';
-import { useNavigate }   from 'react-router-dom';
+import { useLocation, useNavigate }   from 'react-router-dom';
 import { usePermissions } from '../context/PermissionsContext';
 import { useCompanyInfo } from '../hooks/useCompanyInfo';
 import { useMobile }      from '../hooks/useMobile';
@@ -17,9 +17,12 @@ const SalesModule          = lazy(() => import('./SalesModule'));
 const ClientManager        = lazy(() => import('./ClientManager'));
 const IngresoElectrodomestico = lazy(() => import('./IngresoElectrodomestico'));
 const OrdenServicio        = lazy(() => import('./OrdenServicio'));
+const FacturasModule       = lazy(() => import('./FacturasModule'));
 const ConfigDashboard      = lazy(() => import('./ConfigDashboard'));
 const ServicioManager      = lazy(() => import('./ServicioManager'));
 const LazyHomeDashboard     = lazy(() => import('./HomeDashboard'));
+const EcommerceModule       = lazy(() => import('./EcommerceModule'));
+const CartPage              = lazy(() => import('./catalog/CartPage'));
 
 function ModuleSpinner() {
   return (
@@ -29,19 +32,24 @@ function ModuleSpinner() {
   );
 }
 
-function Dashboard() {
-  const [activeModule, setActiveModule]               = useState('home');
+function Dashboard({ cartView = false }) {
+  const location = useLocation();
+  const [activeModule, setActiveModule]               = useState(() => (
+    cartView || new URLSearchParams(location.search).get('module') === 'ecommerce'
+      ? 'ecommerce'
+      : location.state?.activeModule || 'home'
+  ));
   const [activeInventoryView, setActiveInventoryView] = useState('products');
   const [showModal, setShowModal]                     = useState(false);
   const [modalMessage, setModalMessage]               = useState('');
   const [modalAction, setModalAction]                 = useState(() => () => {});
   const [isSidebarExpanded, setIsSidebarExpanded]     = useState(true);
-  const [userRole, setUserRole]                       = useState(null);
+  const [userRole, setUserRole]                       = useState(() => localStorage.getItem('userRole'));
   const [userName, setUserName]                       = useState(null);
   const [hasActiveForm, setHasActiveForm]             = useState(false);
   
 
-  const { permissions } = usePermissions();
+  const { permissions, loading: permissionsLoading } = usePermissions();
   const { companyInfo, logoUrl: companyLogoUrl } = useCompanyInfo('logo');
   const { isMobile, isTablet }                   = useMobile();
 
@@ -101,13 +109,15 @@ function Dashboard() {
     inventory:        'inventory.read',
     clients:          'clients.read',
     sales:            'sales.read',
+    ecommerce:        'ecommerce.read',
     'ordenes-servicio': 'orders.read',
+    invoices:         'invoices.read',
     audit:            'audit.read',
     settings:         'config.roles.read',
   }), []);
 
   useEffect(() => {
-    if (permissions.length === 0) return;
+    if (permissionsLoading) return;
     const required = MODULE_MIN_PERMISSION[activeModule];
     if (!required) return;
     if (!permissions.includes(required)) {
@@ -115,7 +125,7 @@ function Dashboard() {
       if (activeModule === 'settings' && permissions.some((p) => p.startsWith('config.') || p.startsWith('reports.'))) return;
       setActiveModule('home');
     }
-  }, [permissions, activeModule, MODULE_MIN_PERMISSION]);
+  }, [permissions, permissionsLoading, activeModule, MODULE_MIN_PERMISSION]);
 
   // ── Ancho del sidebar (solo tablet/desktop) ─────────────────────────────
   const sidebarWidth = useMemo(() => {
@@ -129,18 +139,23 @@ function Dashboard() {
 
   const executeModuleChange = useCallback((module) => {
     setActiveModule(module);
+    if (location.pathname === '/carrito' && module !== 'logout') {
+      navigate(module === 'ecommerce' ? '/dashboard?module=ecommerce' : '/dashboard',
+        { state: { activeModule: module } });
+    }
     if (module === 'logout') {
       setShowModal(true);
       setModalMessage('¿Estás seguro de que quieres cerrar sesión?');
       setModalAction(() => () => {
         localStorage.clear();
+        window.dispatchEvent(new Event('auth-session-changed'));
         navigate('/login');
         setShowModal(false);
       });
     } else if (module === 'inventory') {
       setActiveInventoryView('products');
     }
-  }, [navigate]);
+  }, [location.pathname, navigate]);
 
   const handleModuleChange = useCallback((module) => {
     if (hasActiveForm && module !== activeModule) {
@@ -160,6 +175,28 @@ function Dashboard() {
   const renderContent = useCallback(() => {
     switch (activeModule) {
       case 'home':
+        if (userRole === 'CLIENTE') {
+          return (
+            <section className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">SERVIPRADA</p>
+              <h1 className="mt-2 text-2xl font-semibold text-slate-900">Bienvenido a tu espacio de cliente</h1>
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                {permissions.includes('ecommerce.read')
+                  ? 'Desde Ecommerce puedes explorar productos, continuar tu carrito y consultar únicamente tus compras.'
+                  : 'Tu cuenta no tiene acceso a Ecommerce. Solicita al administrador que active ese permiso para tu rol.'}
+              </p>
+              {permissions.includes('ecommerce.read') && (
+                <button
+                  type="button"
+                  onClick={() => handleModuleChange('ecommerce')}
+                  className="mt-6 rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white"
+                >
+                  Ir a Ecommerce
+                </button>
+              )}
+            </section>
+          );
+        }
         return (
           <div className="flex items-center justify-center h-full">
             <div className="w-full">
@@ -228,10 +265,16 @@ function Dashboard() {
         return <Suspense fallback={<ModuleSpinner />}><OrdenServicio /></Suspense>;
       case 'ingresos':
         return <Suspense fallback={<ModuleSpinner />}><IngresoElectrodomestico /></Suspense>;
+      case 'invoices':
+        return <Suspense fallback={<ModuleSpinner />}><FacturasModule /></Suspense>;
+      case 'ecommerce':
+        return permissions.includes('ecommerce.read')
+          ? <Suspense fallback={<ModuleSpinner />}>{cartView ? <CartPage embedded /> : <EcommerceModule />}</Suspense>
+          : null;
       default:
         return null;
     }
-  }, [activeModule, activeInventoryView, userRole, companyLogoUrl, companyInfo, permissions]);
+  }, [activeModule, activeInventoryView, userRole, companyLogoUrl, companyInfo, permissions, handleModuleChange, cartView]);
 
   return (
     <div className="min-h-screen bg-gray-50">

@@ -235,6 +235,36 @@ export default function CrudManager({ resourceType, userRole, onFormStateChange 
     });
   };
 
+  const handleUploadImage = async (id, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      await api.post(`/api/products/${encodeURIComponent(id)}/image`, formData);
+      toast.success('Fotografía del producto actualizada.');
+      await reload();
+    } catch (error) {
+      console.error('Error al cargar fotografía del producto:', error);
+      toast.error(error.response?.data?.message || 'No se pudo cargar la fotografía.');
+    }
+  };
+
+  const handleDeleteImage = (id) => {
+    setShowModal(true);
+    setModalMessage('¿Estás seguro de que quieres eliminar la fotografía de este producto?');
+    setModalAction(() => async () => {
+      try {
+        await api.delete(`/api/products/${encodeURIComponent(id)}/image`);
+        toast.success('Fotografía eliminada.');
+        await reload();
+      } catch (error) {
+        console.error('Error al eliminar fotografía del producto:', error);
+        toast.error(error.response?.data?.message || 'No se pudo eliminar la fotografía.');
+      } finally {
+        setShowModal(false);
+      }
+    });
+  };
+
   const handleCancelEdit = () => {
     resetForm();
   };
@@ -290,7 +320,13 @@ export default function CrudManager({ resourceType, userRole, onFormStateChange 
             categoriasElectrodomestico={categoriasElectrodomestico}
             searchTerm={productSearchTerm}
             setSearchTerm={setProductSearchTerm}
-            actions={{ onAdd: handleAdd, onEdit: handleEdit, onDelete: handleDelete }}
+            actions={{
+              onAdd: handleAdd,
+              onEdit: handleEdit,
+              onDelete: handleDelete,
+              onUploadImage: handleUploadImage,
+              onDeleteImage: handleDeleteImage,
+            }}
             permissions={{ create: canCreate, update: canUpdate, delete: canDelete }}
           />
         ) : (

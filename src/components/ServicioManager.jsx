@@ -5,8 +5,6 @@ import { PencilIcon, TrashIcon, PlusIcon, XMarkIcon, CheckIcon } from '@heroicon
 import ActionMenu from './common/ActionMenu';
 import DataTable from './DataTable';
 
-const CATEGORIAS = ['DIAGNOSTICO', 'MANTENIMIENTO', 'REPARACION', 'INSTALACION', 'REVISION', 'OTRO'];
-
 const FORM_INIT = {
   codigo: '',
   nombre: '',
@@ -14,7 +12,8 @@ const FORM_INIT = {
   precioBase: '',
   duracionEstimadaMinutos: '',
   garantiaDias: 30,
-  categoriaServicio: 'DIAGNOSTICO',
+  impuesto: 0,
+  categoriaServicioId: '',
   categoriaElectrodomesticoId: '',
   activo: true,
 };
@@ -24,6 +23,7 @@ export default function ServicioManager() {
   const can = (c) => permissions.includes(c);
 
   const [servicios, setServicios] = useState([]);
+  const [categoriasServicio, setCategoriasServicio] = useState([]);
   const [categoriasElectrodomestico, setCategoriasElectrodomestico] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -49,8 +49,15 @@ export default function ServicioManager() {
 
   useEffect(() => {
     api.get('/api/categorias-electrodomestico/listar')
-      .then((r) => setCategoriasElectrodomestico(Array.isArray(r.data) ? r.data : []))
+      .then((response) => setCategoriasElectrodomestico(Array.isArray(response.data) ? response.data : []))
       .catch(() => setCategoriasElectrodomestico([]));
+
+    api.get('/api/categorias-servicio/listar')
+      .then((response) => setCategoriasServicio(Array.isArray(response.data) ? response.data : []))
+      .catch((loadError) => {
+        setCategoriasServicio([]);
+        setError(loadError.response?.data?.message || 'No se pudieron cargar las categorías de servicios');
+      });
   }, []);
 
   const handleInputChange = (e) => {
@@ -72,7 +79,8 @@ export default function ServicioManager() {
       precioBase: s.precioBase,
       duracionEstimadaMinutos: s.duracionEstimadaMinutos || '',
       garantiaDias: s.garantiaDias ?? 30,
-      categoriaServicio: s.categoriaServicio || 'DIAGNOSTICO',
+      impuesto: s.impuesto ?? 0,
+      categoriaServicioId: s.categoriaServicioId ?? '',
       categoriaElectrodomesticoId: s.categoriaElectrodomesticoId ?? '',
       activo: s.activo,
     });
@@ -95,6 +103,8 @@ export default function ServicioManager() {
         precioBase: parseFloat(formData.precioBase) || 0,
         duracionEstimadaMinutos: formData.duracionEstimadaMinutos ? parseInt(formData.duracionEstimadaMinutos) : null,
         garantiaDias: parseInt(formData.garantiaDias) || 30,
+        impuesto: parseFloat(formData.impuesto) || 0,
+        categoriaServicioId: formData.categoriaServicioId ? parseInt(formData.categoriaServicioId) : null,
         categoriaElectrodomesticoId: formData.categoriaElectrodomesticoId ? parseInt(formData.categoriaElectrodomesticoId) : null,
       };
       if (editingId) {
@@ -203,10 +213,19 @@ export default function ServicioManager() {
                 placeholder="25000" />
             </div>
             <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">IVA (%)</label>
+              <input name="impuesto" type="number" min="0" max="100" step="0.01" value={formData.impuesto} onChange={handleInputChange}
+                className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:ring-1 focus:ring-blue-500" />
+            </div>
+            <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Categoría</label>
-              <select name="categoriaServicio" value={formData.categoriaServicio} onChange={handleInputChange}
+              <select name="categoriaServicioId" value={formData.categoriaServicioId} onChange={handleInputChange}
+                required
                 className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:ring-1 focus:ring-blue-500">
-                {CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}
+                <option value="">-- Selecciona categoría --</option>
+                {categoriasServicio.map((categoria) => (
+                  <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>
+                ))}
               </select>
             </div>
             <div>

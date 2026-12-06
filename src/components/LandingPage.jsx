@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 import { useCompanyInfo } from '../hooks/useCompanyInfo';
+import ProductCatalog from './catalog/ProductCatalog';
+import ServiceCatalog from './catalog/ServiceCatalog';
+
+const CATALOG_SLIDE = 1;
+const INTERACTIVE_SLIDES = [1, 2];
+const INTERACTIVE_SELECTOR = 'input,select,textarea,button,a,label';
 
 function LandingPage() {
   const [status, setStatus] = useState('loading');
@@ -10,7 +16,8 @@ function LandingPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [showMascot, setShowMascot] = useState(false);
-  const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [showRegisterModal, setShowRegisterModal] = useState(() => searchParams.get('register') === '1');
   const [registerForm, setRegisterForm] = useState({
     email: '',
     password: '',
@@ -28,18 +35,21 @@ function LandingPage() {
   const dragStartX = useRef(0);
   const dragStartY = useRef(0);
   const verticalGestureRef = useRef(false);
+  const suppressClickRef = useRef(false);
   const mascotTimeoutRef = useRef(null);
 
   const { companyInfo, loading: companyLoading } = useCompanyInfo('logo2');
+  const isAuthenticated = Boolean(localStorage.getItem('authToken'));
 
   useEffect(() => {
     if (!companyLoading) setStatus(companyInfo ? 'ready' : 'error');
   }, [companyLoading, companyInfo]);
 
-  const heroTitle = 'Servicio tecnico especializado';
-  const heroSubtitle = 'Electrodomesticos de gama blanca';
+  const heroTitle = 'Repuestos y servicio técnico, en un solo lugar';
+  const heroSubtitle = 'Explora productos disponibles y consulta sus precios vigentes.';
   const title = companyInfo?.razonSocial || 'Empresa';
-  const phoneDigits = companyInfo?.telefono ? companyInfo.telefono.replace(/[^0-9]/g, '') : '';
+  const rawPhoneDigits = companyInfo?.telefono ? companyInfo.telefono.replace(/[^0-9]/g, '') : '';
+  const phoneDigits = rawPhoneDigits.length === 10 ? `57${rawPhoneDigits}` : rawPhoneDigits;
   const whatsappLink = phoneDigits ? `https://wa.me/${phoneDigits}` : '';
 
   const infoItems = useMemo(() => {
@@ -57,13 +67,6 @@ function LandingPage() {
     ].filter((item) => item.value);
   }, [companyInfo]);
 
-  const categories = [
-    { name: 'Lavadoras', tag: 'Mantenimiento total', tone: 'from-slate-100 via-white to-slate-200' },
-    { name: 'Hornos', tag: 'Reparacion rapida', tone: 'from-amber-100 via-white to-amber-200' },
-    { name: 'Lavavajillas', tag: 'Limpieza interna', tone: 'from-emerald-100 via-white to-emerald-200' },
-    { name: 'Frigorificos', tag: 'Frio estable', tone: 'from-sky-100 via-white to-sky-200' },
-  ];
-
   const serviceHighlights = [
     'Diagnostico en sitio con tecnicos certificados',
     'Repuestos originales y garantia escrita',
@@ -77,13 +80,13 @@ function LandingPage() {
   };
 
   useEffect(() => {
-    if (isPaused || isDragging) return;
+    if (isPaused || isDragging || INTERACTIVE_SLIDES.includes(activeSlide)) return;
     const intervalId = setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % totalSlides);
     }, 5000);
 
     return () => clearInterval(intervalId);
-  }, [isPaused, isDragging, totalSlides]);
+  }, [isPaused, isDragging, activeSlide, totalSlides]);
 
   useEffect(() => {
     if (!whatsappLink) return;
@@ -109,10 +112,12 @@ function LandingPage() {
     };
   }, [whatsappLink]);
 
-  const handleDragStart = (clientX, clientY) => {
+  const handleDragStart = (event, clientX, clientY) => {
+    if (event.target.closest?.(INTERACTIVE_SELECTOR)) return;
     dragStartX.current = clientX;
     dragStartY.current = clientY;
     verticalGestureRef.current = false;
+    suppressClickRef.current = false;
     setDragOffset(0);
     setIsDragging(true);
   };
@@ -134,6 +139,7 @@ function LandingPage() {
       setIsDragging(false);
       return;
     }
+    suppressClickRef.current = Math.abs(dragOffset) > 8;
     if (dragOffset > 80) {
       goToSlide(activeSlide - 1);
     } else if (dragOffset < -80) {
@@ -144,14 +150,14 @@ function LandingPage() {
   };
 
   return (
-    <div className="landing-page relative min-h-[100dvh] overflow-x-hidden bg-slate-50 text-slate-900">
+    <div className="landing-page relative overflow-x-hidden bg-slate-50 text-slate-900">
       <div className="pointer-events-none absolute inset-0">
         <div className="float-slow absolute -top-24 right-10 h-56 w-56 rounded-full bg-amber-200/60 blur-3xl" />
         <div className="float-medium absolute bottom-0 left-[-6rem] h-72 w-72 rounded-full bg-sky-200/60 blur-3xl" />
         <div className="float-fast absolute bottom-10 right-[-5rem] h-64 w-64 rounded-full bg-emerald-200/50 blur-3xl" />
       </div>
-      <div className="relative flex min-h-[100dvh] flex-col bg-[radial-gradient(circle_at_top,_#f8fafc_0%,_#eef2f7_55%,_#e2e8f0_100%)]">
-        <header className="landing-header mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5 md:px-10">
+      <div className="relative flex flex-col bg-slate-50">
+        <header className="landing-header mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4 md:px-10">
           <div className="flex items-center gap-4">
             <div className="landing-logo flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-white">
               <img src="/sp-logo.png" alt={title} className="h-full w-full object-contain" />
@@ -163,21 +169,23 @@ function LandingPage() {
           </div>
           <nav className="flex items-center gap-2 md:gap-3" aria-label="Acciones principales">
             <Link
-              to="/login"
+              to={isAuthenticated ? '/dashboard' : '/login'}
               className="landing-secondary-button rounded-full border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition md:px-5"
             >
-              Iniciar sesión
+              {isAuthenticated ? 'Mi cuenta' : 'Iniciar sesión'}
             </Link>
-            <button
-              onClick={() => setShowRegisterModal(true)}
-              className="landing-primary-button rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition md:px-5"
-            >
-              Crear cuenta
-            </button>
+            {!isAuthenticated && (
+              <button
+                onClick={() => setShowRegisterModal(true)}
+                className="landing-primary-button rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition md:px-5"
+              >
+                Crear cuenta
+              </button>
+            )}
           </nav>
         </header>
-        <section className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-4 pb-6 sm:px-6 md:px-10 md:pb-8">
-          <div className="landing-panel relative flex min-h-[560px] flex-1 overflow-hidden rounded-[2rem] border border-slate-200 bg-white/70 backdrop-blur">
+        <section id="productos" className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-col px-4 pb-3 sm:px-6 md:px-10 md:pb-4">
+          <div className="landing-panel relative flex h-[680px] overflow-hidden rounded-[2rem] border border-slate-200 bg-white/70 backdrop-blur sm:h-[620px]">
             <div
               className="absolute inset-0"
               style={{
@@ -191,11 +199,18 @@ function LandingPage() {
                 isDragging ? 'cursor-grabbing transition-none' : 'cursor-grab transition-transform duration-500 ease-out'
               }`}
               style={{ transform: `translateX(calc(-${activeSlide * 100}% + ${dragOffset}px))` }}
-              onMouseDown={(event) => handleDragStart(event.clientX, event.clientY)}
+              onClickCapture={(event) => {
+                if (suppressClickRef.current) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  suppressClickRef.current = false;
+                }
+              }}
+              onMouseDown={(event) => handleDragStart(event, event.clientX, event.clientY)}
               onMouseMove={(event) => handleDragMove(event.clientX, event.clientY)}
               onMouseUp={handleDragEnd}
               onMouseLeave={() => { handleDragEnd(); setIsPaused(false); }}
-              onTouchStart={(event) => handleDragStart(event.touches[0].clientX, event.touches[0].clientY)}
+              onTouchStart={(event) => handleDragStart(event, event.touches[0].clientX, event.touches[0].clientY)}
               onTouchMove={(event) => handleDragMove(event.touches[0].clientX, event.touches[0].clientY)}
               onTouchEnd={handleDragEnd}
               onMouseEnter={() => setIsPaused(true)}
@@ -213,44 +228,32 @@ function LandingPage() {
                 </div>
                 <div className="grid gap-5 md:grid-cols-2">
                   <div className="landing-card rounded-3xl border border-slate-200 bg-white/80 p-4 text-sm text-slate-700">
-                    <p className="landing-kicker text-slate-400">Atendemos</p>
-                    <p className="mt-2 text-base font-semibold text-slate-900">Hogares, comercios y contratos corporativos</p>
+                    <p className="landing-kicker text-slate-400">Catálogo público</p>
+                    <p className="mt-2 text-base font-semibold text-slate-900">Productos y precios disponibles para consultar</p>
                     <p className="mt-2 text-xs text-slate-600">
-                      {companyInfo?.direccion ? `Base operativa: ${companyInfo.direccion}` : 'Atencion inmediata en tu zona.'}
+                      El inventario y los datos administrativos permanecen protegidos.
                     </p>
                   </div>
                   <div className="landing-card rounded-3xl border border-slate-200 bg-white/80 p-4 text-sm text-slate-700">
-                    <p className="landing-kicker text-slate-400">Respuesta rápida</p>
-                    <p className="mt-2 text-base font-semibold text-slate-900">Citas priorizadas y seguimiento digital</p>
+                    <p className="landing-kicker text-slate-400">Compra segura</p>
+                    <p className="mt-2 text-base font-semibold text-slate-900">Tu compra se confirma con los datos del servidor</p>
+                    <a
+                      href="#productos"
+                      onClick={() => goToSlide(CATALOG_SLIDE)}
+                      className="mt-3 inline-flex text-sm font-semibold text-slate-700 underline"
+                    >
+                      Explorar productos
+                    </a>
                   </div>
                 </div>
               </div>
 
-              <div className="flex h-full min-w-0 flex-[0_0_100%] flex-col gap-6 overflow-hidden px-6 py-7 md:px-12 md:py-8">
-                <div>
-                  <p className="landing-kicker text-slate-400">Categorías</p>
-                  <h3 className="mt-3 text-3xl font-semibold text-slate-900">Equipos que cubrimos</h3>
-                  <p className="mt-2 text-sm text-slate-600">
-                    Tecnicos especializados por linea y disponibilidad inmediata.
-                  </p>
-                </div>
-                <div className="category-list grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Categorías de equipos atendidos">
-                  {categories.map((category) => (
-                    <div
-                      key={category.name}
-                      className={`landing-card min-h-36 group rounded-3xl border border-slate-200 bg-gradient-to-br ${category.tone} p-4 transition hover:-translate-y-1`}
-                    >
-                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/80 text-base font-semibold text-slate-700">
-                        {category.name.charAt(0)}
-                      </div>
-                      <h4 className="mt-3 text-base font-semibold text-slate-900">{category.name}</h4>
-                      <p className="mt-1 text-xs text-slate-600">{category.tag}</p>
-                      <div className="mt-3 text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">
-                        Ver detalle
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <div className="flex h-full min-w-0 flex-[0_0_100%] flex-col overflow-hidden px-6 py-6 md:px-10">
+                <ProductCatalog embedded />
+              </div>
+
+              <div className="flex h-full min-w-0 flex-[0_0_100%] flex-col overflow-hidden px-6 py-6 md:px-10">
+                <ServiceCatalog phoneDigits={phoneDigits} companyName={companyInfo?.razonSocial} />
               </div>
 
               <div className="flex h-full min-w-0 flex-[0_0_100%] flex-col gap-3 overflow-y-auto px-6 py-5 md:px-8">

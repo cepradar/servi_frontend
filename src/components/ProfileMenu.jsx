@@ -23,6 +23,10 @@ function ProfileMenu({ userName }) {
     if (!username) return false;
     return !localStorage.getItem(`profilePicture:${username}`);
   });
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [passwordError, setPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
   const menuRef = useRef(null);
   const lastUsernameRef = useRef(null);
 
@@ -100,21 +104,42 @@ if (response.data?.byteLength > 0) {
     navigate('/login');
   };
 
-  const handlePasswordChange = async () => {
+  const openPasswordModal = () => {
     setIsOpen(false);
     const token = localStorage.getItem('authToken');
     if (!token) { navigate('/login'); return; }
+    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setPasswordError('');
+    setShowPasswordModal(true);
+  };
 
-    const newPassword = prompt('Introduce tu nueva contraseña:');
-    if (!newPassword) return;
+  const handlePasswordSubmit = async (event) => {
+    event.preventDefault();
+    const { currentPassword, newPassword, confirmPassword } = passwordForm;
+    if (!currentPassword) { setPasswordError('Introduce tu contraseña actual.'); return; }
+    if (newPassword.length < 8) { setPasswordError('La nueva contraseña debe tener al menos 8 caracteres.'); return; }
+    if (newPassword !== confirmPassword) { setPasswordError('Las contraseñas no coinciden.'); return; }
 
+    setSavingPassword(true);
+    setPasswordError('');
     try {
-      const response = await axiosClient.post('/auth/change-password', { newPassword });
-      toast.success(response.data.message || 'Contraseña actualizada.');
-    } catch {
-      toast.error('Error al cambiar la contraseña.');
+      const response = await axiosClient.post('/auth/change-password', { currentPassword, newPassword });
+      toast.success(response.data?.message || 'Contraseña actualizada.');
+      setShowPasswordModal(false);
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (error) {
+      const data = error.response?.data;
+      setPasswordError(
+        (typeof data === 'string' ? data : data?.message || data?.error) ||
+        'Error al cambiar la contraseña.'
+      );
+    } finally {
+      setSavingPassword(false);
     }
   };
+
+  const handlePasswordFieldChange = (field) => (event) =>
+    setPasswordForm((prev) => ({ ...prev, [field]: event.target.value }));
 
   const handleProfilePictureUpdate = async (event) => {
     setIsOpen(false);
@@ -241,7 +266,7 @@ if (picResponse.data?.byteLength > 0) {
           </div>
           <div className="py-1" role="none">
             <button
-              onClick={handlePasswordChange}
+              onClick={openPasswordModal}
               className="text-gray-700 block w-full text-left px-4 py-2 text-sm hover:bg-gray-100"
               role="menuitem"
             >
@@ -268,6 +293,64 @@ if (picResponse.data?.byteLength > 0) {
               Cerrar Sesión
             </button>
           </div>
+        </div>
+      )}
+
+      {showPasswordModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50">
+          <form
+            onSubmit={handlePasswordSubmit}
+            className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl space-y-3"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cambiar contraseña"
+          >
+            <h2 className="text-lg font-semibold text-gray-900">Cambiar contraseña</h2>
+            <input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Contraseña actual"
+              aria-label="Contraseña actual"
+              value={passwordForm.currentPassword}
+              onChange={handlePasswordFieldChange('currentPassword')}
+              className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="password"
+              autoComplete="new-password"
+              placeholder="Nueva contraseña (mín. 8 caracteres)"
+              aria-label="Nueva contraseña"
+              value={passwordForm.newPassword}
+              onChange={handlePasswordFieldChange('newPassword')}
+              className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="password"
+              autoComplete="new-password"
+              placeholder="Confirmar nueva contraseña"
+              aria-label="Confirmar nueva contraseña"
+              value={passwordForm.confirmPassword}
+              onChange={handlePasswordFieldChange('confirmPassword')}
+              className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
+            />
+            {passwordError && <p role="alert" className="text-sm text-red-600">{passwordError}</p>}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                className="rounded px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingPassword}
+                className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {savingPassword ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

@@ -40,3 +40,10 @@ export const env = {
   /** true cuando se ejecuta el build de producción */
   PROD: import.meta.env.PROD,
 };
+
+export const resolveApiAssetUrl = (path) => {
+  if (!path || !/^https?:\/\//i.test(env.API_BASE_URL)) {
+    return path;
+  }
+  return new URL(path, env.API_BASE_URL).toString();
+};

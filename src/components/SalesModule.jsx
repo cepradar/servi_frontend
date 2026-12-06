@@ -5,6 +5,7 @@ import ActionMenu from './common/ActionMenu';
 import { usePermissions } from './utils/PermissionsContext';
 import { useSedes } from '../context/SedesContext';
 import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
+import { confirmarNequiOperativo } from './utils/nequiPayment';
 
 const SalesModule = () => {
   const { permissions } = usePermissions();
@@ -23,6 +24,7 @@ const SalesModule = () => {
   const [productCodeInput, setProductCodeInput] = useState("");
   const [showProductSearch, setShowProductSearch] = useState(false);
   const [showPriceConfirm, setShowPriceConfirm] = useState(false);
+  const [ventaNequiPendienteId, setVentaNequiPendienteId] = useState(null);
   const [pendingPriceItemId, setPendingPriceItemId] = useState(null);
   const [priceEditItemId, setPriceEditItemId] = useState(null);
   const [productFilters, setProductFilters] = useState({
@@ -44,6 +46,7 @@ const SalesModule = () => {
     telefonoComprador: "",
     emailComprador: "",
     observaciones: "",
+    formaPago: "EFECTIVO",
     items: []
   });
 
@@ -72,18 +75,6 @@ const SalesModule = () => {
     }
   };
 
-  const descargarVentaPdf = async (ventaId) => {
-    try {
-      const resp = await api.get(`/api/facturas/pdf/${ventaId}`, { responseType: 'blob' });
-      const url = URL.createObjectURL(new Blob([resp.data], { type: 'application/pdf' }));
-      // Abre en una pestaña nueva usando el visor nativo del navegador (imprimir/descargar incluidos)
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch (err) {
-      console.error('Error mostrando la factura de la venta', err);
-      setError('No se pudo mostrar la factura de la venta');
-    }
-  };
-
   const anularVenta = async (ventaId) => {
     if (!confirm('¿Confirma anular esta venta?')) return;
     try {
@@ -92,9 +83,31 @@ const SalesModule = () => {
       cargarVentas();
     } catch (err) {
       console.error('Error anulando venta', err);
-      setError('No se pudo anular la venta');
+      setError(err?.response?.data?.message || 'No se pudo anular la venta');
     }
   }
+
+  const descargarDocumentoVenta = async (ventaId) => {
+    setError('');
+    try {
+      const response = await api.get(`/api/facturas/pdf/${encodeURIComponent(ventaId)}`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `documento-interno-${ventaId}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      await cargarVentas();
+    } catch (err) {
+      console.error('Error al generar documento interno de venta', err);
+      setError(err?.response?.data?.message || err?.response?.data?.error
+        || (err?.response?.status === 409
+          ? 'La sede no tiene habilitada la facturación electrónica con un envase DIAN válido.'
+          : 'No se pudo generar el documento de la venta. Inténtalo nuevamente.'));
+    }
+  };
 
   const cargarProductos = async () => {
     try {
@@ -402,12 +415,23 @@ const SalesModule = () => {
         }
       }
 
+      let emitirFacturaElectronica = false;
+      try {
+        const { data: politica } = await api.get(`/api/envases-facturacion/sede/${encodeURIComponent(formulario.codigoSede)}/politica`);
+        emitirFacturaElectronica = politica.facturacionElectronicaObligatoria
+          || window.confirm('¿Desea emitir Factura Electrónica DIAN para esta operación?');
+      } catch {
+        emitirFacturaElectronica = false;
+      }
+
       const payload = {
         codigoSede: formulario.codigoSede,
         clienteId: clienteEncontrado.nit,
+        emitirFacturaElectronica,
         clienteTipoDocumento: clienteEncontrado.tipoDocumentoId,
         // usuarioUsername es ignorado por el backend — se toma del JWT
         observaciones: formulario.observaciones,
+        formaPago: formulario.formaPago,
         detalles: formulario.items.map((item) => ({
           productId: item.productId,
           tipoItem: 'PRODUCTO',
@@ -415,11 +439,27 @@ const SalesModule = () => {
           precioUnitario: item.precioUnitario,
         })),
       };
-      const response = await api.post("/api/ventas/registrar", payload);
-      const totalVenta = parseFloat(response.data?.totalVenta || 0);
+      let saleId = ventaNequiPendienteId;
+      let totalVenta = parseFloat(calcularTotal());
+      if (!saleId) {
+        const response = await api.post("/api/ventas/registrar", payload);
+        saleId = response.data?.id;
+        totalVenta = parseFloat(response.data?.totalVenta || 0);
+      }
+
+      if (formulario.formaPago === 'NEQUI') {
+        setVentaNequiPendienteId(saleId);
+        setSuccessMessage('Esperando la confirmación del pago Nequi...');
+        await confirmarNequiOperativo(saleId, formulario.telefonoComprador, (status) => {
+          setSuccessMessage(`Estado del pago Nequi: ${status}.`);
+        });
+        if (emitirFacturaElectronica) {
+          await api.post(`/api/facturacion/pendientes/venta/${saleId}/reintentar`, {});
+        }
+      }
 
       setSuccessMessage(
-        `¡Venta registrada exitosamente! Total: $${totalVenta.toFixed(2)}`
+        `Venta registrada y pago confirmado. Total: $${totalVenta.toFixed(2)}`
       );
 
       // Limpiar formulario
@@ -430,8 +470,10 @@ const SalesModule = () => {
         telefonoComprador: "",
         emailComprador: "",
         observaciones: "",
+        formaPago: "EFECTIVO",
         items: []
       });
+      setVentaNequiPendienteId(null);
       setClienteEncontrado(null);
       setProductCodeInput("");
       setPriceEditItemId(null);
@@ -446,9 +488,7 @@ const SalesModule = () => {
       // Limpiar mensaje después de 3 segundos
       setTimeout(() => setSuccessMessage(""), 3000);
     } catch (err) {
-      setError(
-        "Error al registrar venta: " + (err.response?.data?.message || err.message)
-      );
+      setError(err.response?.data?.message || err.message || "No se pudo completar la venta");
       console.error("Error:", err);
     } finally {
       setLoading(false);
@@ -787,6 +827,43 @@ const SalesModule = () => {
                 </div>
               </div>
 
+              {/* Medio de pago */}
+              <div className="md:col-span-1">
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Forma de pago *
+                </label>
+                <select
+                  name="formaPago"
+                  value={formulario.formaPago}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full h-9 px-3 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="EFECTIVO">Efectivo</option>
+                  <option value="TARJETA">Tarjeta</option>
+                  <option value="TRANSFERENCIA">Transferencia</option>
+                  <option value="NEQUI">Nequi</option>
+                </select>
+              </div>
+
+              {formulario.formaPago === 'NEQUI' && (
+                <div className="md:col-span-1">
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Celular Nequi *
+                  </label>
+                  <input
+                    type="tel"
+                    name="telefonoComprador"
+                    value={formulario.telefonoComprador}
+                    onChange={handleInputChange}
+                    required
+                    inputMode="numeric"
+                    maxLength={10}
+                    className="w-full h-9 px-3 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+              )}
+
               {/* Observaciones */}
               <div className="md:col-span-2">
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -809,7 +886,7 @@ const SalesModule = () => {
                   disabled={loading}
                   className="flex-1 h-9 px-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all font-medium disabled:bg-gray-400 text-sm"
                 >
-                  {loading ? "Registrando..." : "Registrar Venta"}
+                  {loading ? "Confirmando..." : ventaNequiPendienteId ? "Consultar pago Nequi" : "Confirmar Venta"}
                 </button>
                 <button
                   type="button"
@@ -890,8 +967,8 @@ const SalesModule = () => {
                       sortable: true,
                       filterable: true,
                       render: (venta) => (
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${estadoBadgeClass(venta.estado)}`}>
-                          {venta.estado || "-"}
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${venta.activo === false ? 'bg-red-100 text-red-700' : estadoBadgeClass(venta.estado)}`}>
+                          {venta.activo === false ? 'ANULADA' : (venta.estado || "-")}
                         </span>
                       )
                     },
@@ -910,9 +987,11 @@ const SalesModule = () => {
                       render: (venta) => (
                         <div className="flex justify-end">
                           <ActionMenu
-                            canPrint={can('sales.invoice.pdf')}
-                            canVoid={can('sales.delete') && venta.estado !== 'FACTURADA'}
-                            onPrint={() => descargarVentaPdf(venta.id)}
+                            printLabel="Documento interno"
+                            canPrint={can('sales.invoice.pdf') && venta.activo !== false
+                              && !venta.ordenDeServicioId && ['PAGADA', 'FACTURADA'].includes(venta.estado)}
+                            onPrint={() => descargarDocumentoVenta(venta.id)}
+                            canVoid={can('sales.delete') && venta.activo !== false && venta.estado !== 'FACTURADA'}
                             onVoid={() => anularVenta(venta.id)}
                           />
                         </div>

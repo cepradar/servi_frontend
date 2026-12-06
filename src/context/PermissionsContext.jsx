@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import authService from '../api/services/authService';
 
 const PermissionsContext = createContext({
@@ -15,27 +15,50 @@ const PermissionsContext = createContext({
  */
 export function PermissionsProvider({ children }) {
   const [permissions, setPermissions] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('authToken')));
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     const token = localStorage.getItem('authToken');
+    setPermissions([]);
     if (!token) {
-      setPermissions([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const res = await authService.getPermissions();
-      setPermissions(Array.isArray(res.data) ? res.data : []);
-    } catch {
-      setPermissions([]);
+      if (requestId.current === currentRequest && localStorage.getItem('authToken') === token) {
+        setPermissions(Array.isArray(res.data) ? res.data : []);
+      }
+    } catch (error) {
+      if (requestId.current === currentRequest) {
+        console.error('No se pudieron cargar los permisos:', error);
+        setPermissions([]);
+      }
     } finally {
-      setLoading(false);
+      if (requestId.current === currentRequest) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    const handleStorage = (event) => {
+      if (event.key === 'authToken' || event.key === null) load();
+    };
+    window.addEventListener('auth-session-changed', load);
+    window.addEventListener('storage', handleStorage);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      requestId.current += 1;
+      window.removeEventListener('auth-session-changed', load);
+      window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [load]);
 
   const hasPermission = useCallback(

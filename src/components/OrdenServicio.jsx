@@ -5,6 +5,7 @@ import ActionMenu from './common/ActionMenu';
 import { usePermissions } from './utils/PermissionsContext';
 import { useSedes } from '../context/SedesContext';
 import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
+import { confirmarNequiOrden } from './utils/nequiPayment';
 
 /**
  * COMPONENTE REFACTORIZADO: OrdenServicio
@@ -15,7 +16,7 @@ import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
 export default function OrdenServicio() {
   const { sedes, sedeActual } = useSedes();
   const { hasPermission } = usePermissions();
-  const can = hasPermission;
+  const isAdmin = localStorage.getItem('userRole')?.toUpperCase() === 'ADMIN';
 
   const obtenerMensajeError = (error, mensajePredeterminado = 'Ocurrió un error') => {
     const datos = error?.response?.data;
@@ -62,6 +63,9 @@ export default function OrdenServicio() {
   // Estado para la pestaña "Entregar Orden"
   const [ordenesParaEntregar, setOrdenesParaEntregar] = useState([]);
   const [selectedOrdenEntregarId, setSelectedOrdenEntregarId] = useState("");
+  const [formaPagoEntrega, setFormaPagoEntrega] = useState("EFECTIVO");
+  const [telefonoNequiEntrega, setTelefonoNequiEntrega] = useState("");
+  const [formaPagoOrden, setFormaPagoOrden] = useState("EFECTIVO");
 
   // Servicios activos para dropdown de tipoServicio
   const [serviciosActivos, setServiciosActivos] = useState([]);
@@ -86,18 +90,12 @@ export default function OrdenServicio() {
     observaciones: ""
   });
 
-  const opcionesServicio = serviciosActivos.length > 0
-    ? serviciosActivos.map((servicio) => ({
-        key: String(servicio.id),
-        id: servicio.id,
-        nombre: servicio.nombre,
-        precioBase: Number(servicio.precioBase || 0),
-      }))
-    : [
-        { key: "REPARACION", id: null, nombre: "Reparación", precioBase: 0 },
-        { key: "MANTENIMIENTO", id: null, nombre: "Mantenimiento", precioBase: 0 },
-        { key: "LATONERIA", id: null, nombre: "Latonería", precioBase: 0 },
-      ];
+  const opcionesServicio = serviciosActivos.map((servicio) => ({
+    key: String(servicio.id),
+    id: servicio.id,
+    nombre: servicio.nombre,
+    precioBase: Number(servicio.precioBase || 0),
+  }));
 
   // Sincronizar sede actual cuando cambie el contexto
   useEffect(() => {
@@ -118,16 +116,29 @@ export default function OrdenServicio() {
   useEffect(() => {
     cargarOrdenes();
     cargarTecnicos();
-    cargarServiciosActivos();
   }, []);
 
-  const cargarServiciosActivos = async () => {
+  useEffect(() => {
+    setServicioSeleccionadoKey("");
+    setServiciosSeleccionados([]);
+    const tipo = selectedElectrodomestico?.electrodomesticoTipo;
+    if (!tipo) {
+      setServiciosActivos([]);
+      return;
+    }
+    cargarServiciosActivos(tipo);
+  }, [selectedElectrodomestico?.id, selectedElectrodomestico?.electrodomesticoTipo]);
+
+  const cargarServiciosActivos = async (tipoElectrodomestico) => {
     try {
-      const response = await api.get("/api/servicios/activos");
+      const response = await api.get("/api/servicios/activos", {
+        params: { tipoElectrodomestico },
+      });
       const data = Array.isArray(response.data) ? response.data : [];
       setServiciosActivos(data);
     } catch (err) {
       console.error("Error al cargar servicios activos:", err);
+      setServiciosActivos([]);
     }
   };
 
@@ -177,18 +188,6 @@ export default function OrdenServicio() {
     }
   };
 
-  const handleDescargarOrdenPdf = async (ordenId) => {
-    if (!ordenId) return;
-    try {
-      const response = await api.get(`/api/servicios-reparacion/${ordenId}/pdf`, {
-        responseType: 'blob',
-      });
-      descargarBlobPdf(response.data, `orden-servicio-${ordenId}.pdf`);
-    } catch (err) {
-      setError('Error al generar el PDF de la orden de servicio');
-    }
-  };
-
   const descargarBlobPdf = (data, nombre) => {
     const url = window.URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
     const link = document.createElement('a');
@@ -200,23 +199,6 @@ export default function OrdenServicio() {
     window.URL.revokeObjectURL(url);
   };
 
-  const handleDescargarVentaPdf = async (ventaId) => {
-    if (!ventaId) return;
-    try {
-      const response = await api.get(`/api/facturas/pdf/${ventaId}`, { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `venta-${ventaId}.pdf`);
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      setError('Error al descargar la factura de la venta');
-    }
-  };
-
   const handleAnularOrden = async (ordenId) => {
     if (!ordenId) return;
     if (!confirm('¿Confirma anular esta orden de servicio?')) return;
@@ -225,7 +207,7 @@ export default function OrdenServicio() {
       setSuccessMessage(`Orden ${ordenId} anulada correctamente`);
       cargarOrdenes();
     } catch (err) {
-      setError('No se pudo anular la orden de servicio');
+      setError(obtenerMensajeError(err, 'No se pudo anular la orden de servicio'));
     }
   };
 
@@ -234,9 +216,29 @@ export default function OrdenServicio() {
     setError("");
     try {
       if (!selectedOrdenEntregarId) return;
-      if (!confirm('Al entregar se facturarán las ventas asociadas. ¿Continuar?')) return;
+      if (!confirm('Al entregar se confirmará el pago y se cerrará la venta asociada. ¿Continuar?')) return;
       const ordenEntregadaId = selectedOrdenEntregarId;
-      await api.put(`/api/servicios-reparacion/${ordenEntregadaId}/entregar`);
+      const ordenSeleccionada = ordenesParaEntregar.find((orden) => orden.id === ordenEntregadaId);
+      let emitirFacturaElectronica = false;
+      try {
+        const { data: politica } = await api.get(`/api/envases-facturacion/sede/${encodeURIComponent(ordenSeleccionada.codigoSede)}/politica`);
+        emitirFacturaElectronica = politica.facturacionElectronicaObligatoria
+          || confirm('¿Desea emitir Factura Electrónica DIAN para esta operación?');
+      } catch {
+        emitirFacturaElectronica = false;
+      }
+      if (!ordenSeleccionada?.pagoConfirmado) {
+        if (formaPagoEntrega === 'NEQUI') {
+          await confirmarNequiOrden(ordenEntregadaId, telefonoNequiEntrega, (status) => {
+            setSuccessMessage(`Estado Nequi de ${ordenEntregadaId}: ${status}.`);
+          });
+        } else {
+          await api.post(`/api/servicios-reparacion/${ordenEntregadaId}/confirmar-pago`, {
+            formaPago: formaPagoEntrega,
+          });
+        }
+      }
+      await api.put(`/api/servicios-reparacion/${ordenEntregadaId}/entregar`, { emitirFacturaElectronica });
       setSuccessMessage(`Orden ${ordenEntregadaId} entregada correctamente`);
       setSelectedOrdenEntregarId("");
       try {
@@ -346,8 +348,16 @@ export default function OrdenServicio() {
     setLoading(true);
     setError("");
     try {
-      await api.post(`/api/ventas/${ventaAbierta.id}/pagar`);
-      setSuccessMessage(`Venta ${ventaAbierta.id} marcada como PAGADA.`);
+      if (formaPagoOrden === 'NEQUI') {
+        await confirmarNequiOrden(selectedOrdenCierre, ventaComprador.telefono, (status) => {
+          setSuccessMessage(`Estado Nequi de ${selectedOrdenCierre}: ${status}.`);
+        });
+      } else {
+        await api.post(`/api/servicios-reparacion/${selectedOrdenCierre}/confirmar-pago`, {
+          formaPago: formaPagoOrden,
+        });
+      }
+      setSuccessMessage(`Pago de la orden ${selectedOrdenCierre} confirmado.`);
       await cargarVentasOrden(selectedOrdenCierre);
     } catch (err) {
       setError(obtenerMensajeError(err, 'No se pudo confirmar el pago'));
@@ -480,6 +490,7 @@ export default function OrdenServicio() {
       });
       setCierreDetalles([]);
       setSelectedDetalleId(null);
+      setFormaPagoOrden("EFECTIVO");
       setDetalleForm({
         id: "",
         regServicio: null,
@@ -997,7 +1008,7 @@ export default function OrdenServicio() {
           ORDEN_SERVICIO_CANCELADA: { label: "Cancelada", cls: "bg-red-100 text-red-800" },
           ORDEN_SERVICIO_RECHAZADA: { label: "Rechazada", cls: "bg-rose-100 text-rose-800" },
         };
-        const cfg = CONFIG_ESTADO[nombre];
+        const cfg = row.activo === false ? { label: "Anulada", cls: "bg-red-100 text-red-700" } : CONFIG_ESTADO[nombre];
         return (
           <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${cfg ? cfg.cls : "bg-gray-100 text-gray-600"}`}>
             {cfg ? cfg.label : nombre}
@@ -1018,14 +1029,8 @@ export default function OrdenServicio() {
       render: (row) => (
         <div className="flex justify-end">
           <ActionMenu
-            canEdit={hasPermission('ordenes.edit')}
-            canDelete={hasPermission('ordenes.delete')}
-            canPrint={hasPermission('orders.pdf')}
-            canVoid={hasPermission('ordenes.void')}
-            onPrint={() => handleDescargarOrdenPdf(row.id)}
+            canVoid={hasPermission('orders.void') && row.activo !== false && !row.entregado}
             onVoid={() => handleAnularOrden(row.id)}
-            onEdit={() => {/* abrir edicion orden - pendiente */}}
-            onDelete={() => {/* eliminar orden - pendiente */}}
           />
         </div>
       )
@@ -1082,7 +1087,7 @@ export default function OrdenServicio() {
               Crear Orden
             </button>
           )}
-          {hasPermission('orders.assign_tech') && (
+          {isAdmin && hasPermission('orders.assign_tech') && (
             <button
               onClick={() => {
                 setActiveView("ASIGNAR");
@@ -1097,7 +1102,7 @@ export default function OrdenServicio() {
               Asignar Técnico
             </button>
           )}
-          <button
+          {hasPermission('orders.update') && <button
             onClick={() => {
               setActiveView("Responder Orden");
               setError("");
@@ -1110,8 +1115,8 @@ export default function OrdenServicio() {
               }`}
           >
             Responder Orden
-          </button>
-          <button
+          </button>}
+          {hasPermission('orders.update') && <button
             onClick={() => {
               setActiveView("ENTREGAR");
               setError("");
@@ -1123,7 +1128,7 @@ export default function OrdenServicio() {
               }`}
           >
             Entregar Orden
-          </button>
+          </button>}
         </div>
 
         {activeView === "LISTA" && (
@@ -1242,9 +1247,10 @@ export default function OrdenServicio() {
                       <select
                         value={servicioSeleccionadoKey}
                         onChange={(e) => setServicioSeleccionadoKey(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        disabled={!selectedElectrodomestico}
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500"
                       >
-                        <option value="">Selecciona un servicio</option>
+                        <option value="">{selectedElectrodomestico ? "Selecciona un servicio" : "Selecciona primero un electrodoméstico"}</option>
                         {opcionesServicio.map((servicio) => (
                           <option key={servicio.key} value={servicio.key}>
                             {servicio.nombre}
@@ -1254,11 +1260,17 @@ export default function OrdenServicio() {
                       <button
                         type="button"
                         onClick={handleAgregarServicioOrden}
-                        className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700"
+                        disabled={!selectedElectrodomestico || !servicioSeleccionadoKey}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
                       >
                         Agregar
                       </button>
                     </div>
+                    {selectedElectrodomestico && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        Incluye servicios para {selectedElectrodomestico.electrodomesticoTipo} y servicios generales "Sin especificar".
+                      </p>
+                    )}
 
                     {serviciosSeleccionados.length > 0 ? (
                       <div className="mt-3 space-y-2">
@@ -1655,6 +1667,32 @@ export default function OrdenServicio() {
                 </div>
                 <div>
                   {ventasOrden.some((venta) => venta.estado === 'ABIERTA') && (
+                    <div className="mb-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={formaPagoOrden}
+                        onChange={(event) => setFormaPagoOrden(event.target.value)}
+                        className="h-9 px-3 text-sm border border-gray-300 rounded-lg"
+                        aria-label="Forma de pago de la venta de orden"
+                      >
+                        <option value="EFECTIVO">Efectivo</option>
+                        <option value="TARJETA">Tarjeta</option>
+                        <option value="TRANSFERENCIA">Transferencia</option>
+                        <option value="NEQUI">Nequi</option>
+                      </select>
+                      {formaPagoOrden === 'NEQUI' && (
+                        <input
+                          type="tel"
+                          value={ventaComprador.telefono}
+                          onChange={(event) => setVentaComprador((current) => ({ ...current, telefono: event.target.value }))}
+                          placeholder="Celular Nequi"
+                          maxLength={10}
+                          inputMode="numeric"
+                          className="h-9 px-3 text-sm border border-gray-300 rounded-lg"
+                        />
+                      )}
+                    </div>
+                  )}
+                  {ventasOrden.some((venta) => venta.estado === 'ABIERTA') && (
                     <button
                       type="button"
                       onClick={handleConfirmarPago}
@@ -1817,7 +1855,7 @@ export default function OrdenServicio() {
                       <td className="px-3 py-2 text-center">
                         <div className="flex items-center justify-center gap-2">
                           {ventasOrden.find(v => v.id === item.ventaId)?.estado === 'FACTURADA' ? (
-                            <button onClick={() => handleDescargarVentaPdf(item.ventaId)} className="text-blue-600 text-xs px-2 py-1 rounded hover:bg-blue-50">Factura</button>
+                            <span className="text-xs text-green-600">Facturada</span>
                           ) : (
                             <span className="text-xs text-gray-400">—</span>
                           )}
@@ -1858,7 +1896,11 @@ export default function OrdenServicio() {
               </label>
               <select
                 value={selectedOrdenEntregarId}
-                onChange={(e) => setSelectedOrdenEntregarId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedOrdenEntregarId(e.target.value);
+                  const selected = ordenesParaEntregar.find((order) => order.id === e.target.value);
+                  setTelefonoNequiEntrega(selected?.clienteTelefono || "");
+                }}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">-- Selecciona una orden --</option>
@@ -1872,6 +1914,41 @@ export default function OrdenServicio() {
                 <p className="mt-2 text-sm text-amber-600">
                   No hay órdenes listas para entregar en este momento.
                 </p>
+              )}
+            </div>
+
+            {ordenesParaEntregar.find((orden) => orden.id === selectedOrdenEntregarId)?.pagoConfirmado ? (
+              <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                Pago confirmado: {ordenesParaEntregar.find((orden) => orden.id === selectedOrdenEntregarId)?.formaPago || 'registrado'}.
+              </div>
+            ) : null}
+
+            <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Forma de pago</label>
+                <select
+                  value={formaPagoEntrega}
+                  onChange={(event) => setFormaPagoEntrega(event.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                >
+                  <option value="EFECTIVO">Efectivo</option>
+                  <option value="TARJETA">Tarjeta</option>
+                  <option value="TRANSFERENCIA">Transferencia</option>
+                  <option value="NEQUI">Nequi</option>
+                </select>
+              </div>
+              {formaPagoEntrega === 'NEQUI' && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Celular Nequi</label>
+                  <input
+                    type="tel"
+                    value={telefonoNequiEntrega}
+                    onChange={(event) => setTelefonoNequiEntrega(event.target.value)}
+                    maxLength={10}
+                    inputMode="numeric"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                  />
+                </div>
               )}
             </div>
 

@@ -13,6 +13,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { usePermissions } from './utils/PermissionsContext';
 import sedeService from '../api/services/sedeService';
+import api from './utils/axiosConfig';
 
 // ── Toast flotante ──────────────────────────────────────────────────────────
 
@@ -196,7 +197,8 @@ function SedeDetailModal({ sede, onClose }) {
 
 const EMPTY_FORM = {
   codigoSede: '', nombre: '', ciudad: '', departamento: '',
-  direccion: '', telefono: '', email: '', prefijoVentas: '', prefijoOrdenes: '', activo: true,
+  direccion: '', telefono: '', email: '', prefijoVentas: '', prefijoOrdenes: '',
+  envaseFacturacionId: '', activo: true,
 };
 
 function validateForm(form, isEdit) {
@@ -261,6 +263,7 @@ function SedeFormModal({ open, editingSede, onClose, onSaved, notify }) {
   const [form, setForm]     = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [envases, setEnvases] = useState([]);
   const isEdit = !!editingSede;
 
   useEffect(() => {
@@ -277,12 +280,20 @@ function SedeFormModal({ open, editingSede, onClose, onSaved, notify }) {
         email:          editingSede.email          || '',
         prefijoVentas:  editingSede.prefijoVentas  || '',
         prefijoOrdenes: editingSede.prefijoOrdenes || '',
+        envaseFacturacionId: editingSede.envaseFacturacionId ?? '',
         activo:         editingSede.activo !== false,
       });
     } else {
       setForm(EMPTY_FORM);
     }
   }, [open, editingSede]);
+
+  useEffect(() => {
+    if (!open) return;
+    api.get('/api/envases-facturacion/selector-sedes')
+      .then((response) => setEnvases(Array.isArray(response.data) ? response.data : []))
+      .catch(() => setEnvases([]));
+  }, [open]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -305,9 +316,10 @@ function SedeFormModal({ open, editingSede, onClose, onSaved, notify }) {
         email:          form.email.trim(),
         prefijoVentas:  form.prefijoVentas.trim().toUpperCase(),
         prefijoOrdenes: form.prefijoOrdenes.trim().toUpperCase(),
+        envaseFacturacionId: form.envaseFacturacionId ? Number(form.envaseFacturacionId) : null,
         activo:         form.activo,
       };
-      if (!isEdit) payload.codigoSede = form.codigoSede.trim().toUpperCase();
+      payload.codigoSede = (isEdit ? editingSede.codigoSede : form.codigoSede).trim().toUpperCase();
       if (isEdit) {
         await sedeService.update(editingSede.codigoSede, payload);
         notify('Sede actualizada correctamente');
@@ -387,6 +399,22 @@ function SedeFormModal({ open, editingSede, onClose, onSaved, notify }) {
                   )}
                 </div>
               )}
+            </section>
+            <section>
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Facturación electrónica</p>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Envase facturador</label>
+              <select name="envaseFacturacionId" value={form.envaseFacturacionId} onChange={handleChange}
+                className="w-full h-9 px-3 text-sm border border-gray-300 rounded-lg bg-white">
+                <option value="">Sin envase · facturación no habilitada</option>
+                {envases.filter((envase) => envase.activo && envase.habilitado).map((envase) => (
+                  <option key={envase.id} value={envase.id}>{envase.nombre} · {envase.prefijo}</option>
+                ))}
+              </select>
+              <p className={`mt-2 text-xs ${form.envaseFacturacionId ? 'text-green-700' : 'text-amber-700'}`}>
+                {form.envaseFacturacionId
+                  ? 'Esta sede emitirá usando el envase seleccionado.'
+                  : 'La sede no tiene habilitada la facturación electrónica.'}
+              </p>
             </section>
             {!isEdit && (
               <div className="flex items-center gap-2.5">

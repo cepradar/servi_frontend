@@ -12,9 +12,7 @@ const companyService = {
   update: (data) => axiosClient.put('/api/company/update', data),
 
   updateLogo: (companyId, formData) =>
-    axiosClient.post(`/api/company/${companyId}/logo`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+    axiosClient.post(`/api/company/${companyId}/logo`, formData),
 };
 
 export default companyService;

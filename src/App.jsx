@@ -7,9 +7,13 @@ import { ToastProvider }       from './components/ui/Toast';
 import { ErrorBoundary }       from './components/ui/ErrorBoundary';
 import ProtectedRoute          from './components/common/ProtectedRoute';
 import Spinner                 from './components/ui/Spinner';
+import { CartProvider } from './context/CartContext';
 
 // ── Lazy loading — cada módulo se carga solo cuando se necesita ──────────────
 const LandingPage = lazy(() => import('./components/LandingPage'));
+const ProductDetailPage = lazy(() => import('./components/catalog/ProductDetailPage'));
+const CartPage = lazy(() => import('./components/catalog/CartPage'));
+const CheckoutPage = lazy(() => import('./components/catalog/CheckoutPage'));
 const Login       = lazy(() => import('./components/auth/Login'));
 const Dashboard   = lazy(() => import('./components/Dashboard'));
 
@@ -19,6 +23,12 @@ function PageLoader() {
       <Spinner size="lg" label="Cargando página..." />
     </div>
   );
+}
+
+function CartRoute() {
+  return localStorage.getItem('authToken')
+    ? <ProtectedRoute><Dashboard cartView /></ProtectedRoute>
+    : <CartPage />;
 }
 
 function NotFound() {
@@ -38,21 +48,29 @@ export default function App() {
         <PermissionsProvider>
           <SedesProvider>
             <Router>
-              <Suspense fallback={<PageLoader />}>
-                <Routes>
-                  <Route path="/"         element={<LandingPage />} />
-                  <Route path="/login"    element={<Login />} />
-                  <Route
-                    path="/dashboard"
-                    element={
-                      <ProtectedRoute>
-                        <Dashboard />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </Suspense>
+              <CartProvider>
+                <Suspense fallback={<PageLoader />}>
+                  <Routes>
+                    <Route path="/" element={<LandingPage />} />
+                    <Route path="/productos/:id" element={<ProductDetailPage />} />
+                    <Route path="/carrito" element={<CartRoute />} />
+                    <Route
+                      path="/checkout"
+                      element={<ProtectedRoute requiredPermission="ecommerce.read"><CheckoutPage /></ProtectedRoute>}
+                    />
+                    <Route path="/login" element={<Login />} />
+                    <Route
+                      path="/dashboard"
+                      element={
+                        <ProtectedRoute>
+                          <Dashboard />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </CartProvider>
             </Router>
           </SedesProvider>
         </PermissionsProvider>

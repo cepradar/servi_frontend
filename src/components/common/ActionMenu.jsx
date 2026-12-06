@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { EllipsisVerticalIcon, PencilIcon, TrashIcon, PrinterIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
-export default function ActionMenu({ onEdit, onDelete, onPrint, onVoid, canEdit = false, canDelete = false, canPrint = false, canVoid = false, ariaLabel = 'Acciones' }) {
+export default function ActionMenu({ onEdit, onDelete, onPrint, onVoid, canEdit = false, canDelete = false, canPrint = false, canVoid = false, ariaLabel = 'Acciones', printLabel = 'Imprimir' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const menuRef = useRef(null);
@@ -53,7 +53,7 @@ export default function ActionMenu({ onEdit, onDelete, onPrint, onVoid, canEdit 
 
               {canPrint && (
                 <button onClick={() => { setOpen(false); onPrint && onPrint(); }} role="menuitem" className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2">
-                  <PrinterIcon className="h-4 w-4 text-blue-500" /> Imprimir
+                  <PrinterIcon className="h-4 w-4 text-blue-500" /> {printLabel}
                 </button>
               )}
 
