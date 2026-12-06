@@ -577,6 +577,7 @@ function ModalEditarPlantilla({ template, onClose, onSuccess, onError }) {
   const [nombre, setNombre] = useState(template.nombre || '');
   const [tipo, setTipo] = useState(template.tipoReporte || 'OTRO');
   const [descripcion, setDescripcion] = useState(template.descripcion || '');
+  const [archivo, setArchivo] = useState(null);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -585,14 +586,22 @@ function ModalEditarPlantilla({ template, onClose, onSuccess, onError }) {
 
     setLoading(true);
     try {
-      await axiosInstance.put(`/api/reportes/${template.id}`, {
+      const metadata = {
         nombre: nombre.trim(),
         tipoReporte: tipo,
         descripcion: descripcion.trim(),
-      });
+      };
+      if (archivo) {
+        const formData = new FormData();
+        Object.entries(metadata).forEach(([key, value]) => formData.append(key, value));
+        formData.append('archivo', archivo);
+        await axiosInstance.put(`/api/reportes/${template.id}/archivo`, formData);
+      } else {
+        await axiosInstance.put(`/api/reportes/${template.id}`, metadata);
+      }
       onSuccess();
-    } catch {
-      onError('Error al actualizar la plantilla');
+    } catch (err) {
+      onError(err?.response?.data?.message || 'Error al actualizar la plantilla');
     } finally {
       setLoading(false);
     }
@@ -624,6 +633,29 @@ function ModalEditarPlantilla({ template, onClose, onSuccess, onError }) {
             <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2}
               className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-blue-500 resize-none" />
           </div>
+          <div>
+            <label htmlFor="edit-jrxml-file" className="block text-sm font-medium text-gray-700 mb-1">
+              Reemplazar archivo JRXML (opcional)
+            </label>
+            <input
+              id="edit-jrxml-file"
+              type="file"
+              accept=".jrxml,application/xml,text/xml"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file && !file.name.toLowerCase().endsWith('.jrxml')) {
+                  onError('Selecciona un archivo con extensión .jrxml');
+                  e.target.value = '';
+                  return;
+                }
+                setArchivo(file || null);
+              }}
+              className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-medium file:text-blue-700 hover:file:bg-blue-100"
+            />
+            <p className="mt-1 text-xs text-gray-500">
+              {archivo ? `Se cargará: ${archivo.name}` : `Actual: ${template.archivoJrxmlNombre || 'sin archivo JRXML'}`}
+            </p>
+          </div>
           <div className="flex gap-3 justify-end pt-2">
             <button type="button" onClick={onClose}
               className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm">
@@ -631,7 +663,7 @@ function ModalEditarPlantilla({ template, onClose, onSuccess, onError }) {
             </button>
             <button type="submit" disabled={loading}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium">
-              {loading ? 'Guardando...' : 'Guardar cambios'}
+              {loading ? (archivo ? 'Subiendo...' : 'Guardando...') : 'Guardar cambios'}
             </button>
           </div>
         </form>
