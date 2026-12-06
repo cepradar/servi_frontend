@@ -33,9 +33,9 @@ describe('documento interno de venta', () => {
   it('solicita y descarga el PDF de una venta directa pagada', async () => {
     render(<SalesModule />);
     fireEvent.click(await screen.findByRole('button', { name: 'Acciones' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Documento interno' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Imprimir documento' }));
 
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/facturas/pdf/V-1', { responseType: 'blob' }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/facturas/documento-base/V-1', { responseType: 'blob' }));
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
     expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:documento');
   });

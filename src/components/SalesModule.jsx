@@ -90,11 +90,11 @@ const SalesModule = () => {
   const descargarDocumentoVenta = async (ventaId) => {
     setError('');
     try {
-      const response = await api.get(`/api/facturas/pdf/${encodeURIComponent(ventaId)}`, { responseType: 'blob' });
+      const response = await api.get(`/api/facturas/documento-base/${encodeURIComponent(ventaId)}`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `documento-interno-${ventaId}.pdf`;
+      link.download = `documento-venta-${ventaId}.pdf`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -103,9 +103,7 @@ const SalesModule = () => {
     } catch (err) {
       console.error('Error al generar documento interno de venta', err);
       setError(err?.response?.data?.message || err?.response?.data?.error
-        || (err?.response?.status === 409
-          ? 'La sede no tiene habilitada la facturación electrónica con un envase DIAN válido.'
-          : 'No se pudo generar el documento de la venta. Inténtalo nuevamente.'));
+        || 'No se pudo generar el documento de la venta. Inténtalo nuevamente.');
     }
   };
 
@@ -987,7 +985,7 @@ const SalesModule = () => {
                       render: (venta) => (
                         <div className="flex justify-end">
                           <ActionMenu
-                            printLabel="Documento interno"
+                            printLabel="Imprimir documento"
                             canPrint={can('sales.invoice.pdf') && venta.activo !== false
                               && !venta.ordenDeServicioId && ['PAGADA', 'FACTURADA'].includes(venta.estado)}
                             onPrint={() => descargarDocumentoVenta(venta.id)}

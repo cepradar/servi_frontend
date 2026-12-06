@@ -211,6 +211,15 @@ export default function OrdenServicio() {
     }
   };
 
+  const handleImprimirOrden = async (ordenId) => {
+    try {
+      const response = await api.get(`/api/servicios-reparacion/${encodeURIComponent(ordenId)}/pdf`, { responseType: 'blob' });
+      descargarBlobPdf(response.data, `orden-servicio-${ordenId}.pdf`);
+    } catch (err) {
+      setError(obtenerMensajeError(err, 'No se pudo generar el documento de la orden de servicio'));
+    }
+  };
+
   const handleEntregarOrden = async () => {
     setLoading(true);
     setError("");
@@ -790,6 +799,7 @@ export default function OrdenServicio() {
 
       if (response.data) {
         setSuccessMessage(`Orden creada exitosamente: ${response.data.id}`);
+        await handleImprimirOrden(response.data.id);
         setFormulario({
           codigoSede: sedeActual?.codigoSede || '',
           nit: "",
@@ -1029,6 +1039,9 @@ export default function OrdenServicio() {
       render: (row) => (
         <div className="flex justify-end">
           <ActionMenu
+            printLabel="Imprimir orden"
+            canPrint={hasPermission('orders.pdf') && row.activo !== false}
+            onPrint={() => handleImprimirOrden(row.id)}
             canVoid={hasPermission('orders.void') && row.activo !== false && !row.entregado}
             onVoid={() => handleAnularOrden(row.id)}
           />
