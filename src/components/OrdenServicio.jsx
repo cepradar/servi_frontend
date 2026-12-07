@@ -1020,6 +1020,20 @@ export default function OrdenServicio() {
   const columns = [
     { key: "id", label: "ID Orden" },
     {
+      key: "ventasAsociadasIds",
+      label: "Ventas asociadas",
+      render: (row) => {
+        if (!Array.isArray(row.ventasAsociadasIds)) {
+          return <span className="text-xs text-gray-400">No disponible</span>;
+        }
+        return row.ventasAsociadasIds.length > 0 ? (
+          <span className="font-mono text-xs text-gray-700">{row.ventasAsociadasIds.join(", ")}</span>
+        ) : (
+          <span className="text-xs text-gray-400">Sin ventas</span>
+        );
+      }
+    },
+    {
       key: "clienteNombre",
       label: "Cliente",
       render: (row) => `${row.clienteNombre || ""} ${row.clienteApellido || ""}`

@@ -939,6 +939,17 @@ const SalesModule = () => {
                       )
                     },
                     {
+                      key: "ordenDeServicioId",
+                      label: "Orden asociada",
+                      sortable: true,
+                      filterable: true,
+                      render: (venta) => (
+                        <span className="font-mono text-xs text-gray-700">
+                          {venta.ordenDeServicioId || "Venta directa"}
+                        </span>
+                      )
+                    },
+                    {
                       key: "fecha",
                       label: "Fecha",
                       sortable: true,
