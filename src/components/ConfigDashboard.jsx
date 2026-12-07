@@ -53,6 +53,8 @@ const CONFIG_CATEGORY_CONFIG = [
   { key: 'product-cat',    label: 'Categorías de productos',         Icon: TagIcon,               group: 'misc' },
   { key: 'service-cat',    label: 'Categorías de servicios',         Icon: TagIcon,               group: 'misc' },
   { key: 'roles',          label: 'Permisos por rol',                Icon: ShieldCheckIcon },
+  { key: 'sedes',          label: 'Sedes',                            Icon: BuildingOffice2Icon },
+  { key: 'email',          label: 'Correo masivo',                    Icon: EnvelopeIcon },
   { key: 'company',        label: 'Empresa',                         Icon: BuildingOfficeIcon,    group: 'misc' },
   { key: 'billing',        label: 'Configuración de facturación',    Icon: ReceiptPercentIcon,    group: 'misc' },
   { key: 'reports',        label: 'Reportes',                        Icon: DocumentChartBarIcon },

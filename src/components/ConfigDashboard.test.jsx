@@ -44,4 +44,42 @@ describe('ConfigDashboard ecommerce permissions', () => {
       ])
     ));
   });
+
+  it('shows and saves Sedes and Correo masivo permissions by role', async () => {
+    api.get.mockImplementation((url) => {
+      if (url === '/api/roles') return Promise.resolve({ data: [{ name: 'ADMIN' }] });
+      if (url === '/api/permissions') return Promise.resolve({ data: [] });
+      if (url === '/api/permissions/role/ADMIN') {
+        return Promise.resolve({ data: [
+          { code: 'config.sedes.read', label: 'Ver sedes', moduleKey: 'config', categoryKey: 'sedes', assigned: false },
+          { code: 'config.sedes.create', label: 'Crear sedes', moduleKey: 'config', categoryKey: 'sedes', assigned: false },
+          { code: 'config.sedes.update', label: 'Editar sedes', moduleKey: 'config', categoryKey: 'sedes', assigned: false },
+          { code: 'config.sedes.delete', label: 'Eliminar sedes', moduleKey: 'config', categoryKey: 'sedes', assigned: false },
+          { code: 'config.sedes.toggle', label: 'Activar/desactivar sedes', moduleKey: 'config', categoryKey: 'sedes', assigned: false },
+          { code: 'config.email.read', label: 'Ver correo masivo', moduleKey: 'config', categoryKey: 'email', assigned: false },
+          { code: 'config.email.write', label: 'Gestionar correo masivo', moduleKey: 'config', categoryKey: 'email', assigned: false },
+        ] });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    render(<ConfigDashboard />);
+
+    expect(await screen.findByText('config.sedes.read')).toBeInTheDocument();
+    expect(screen.getByText('config.email.read')).toBeInTheDocument();
+    expect(screen.getByText('Sedes')).toBeInTheDocument();
+    expect(screen.getByText('Correo masivo')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('config.sedes.create').closest('label').querySelector('input'));
+    fireEvent.click(screen.getByText('config.email.write').closest('label').querySelector('input'));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      '/api/permissions/role/ADMIN',
+      expect.arrayContaining([
+        expect.objectContaining({ permissionCode: 'config.sedes.create', active: true }),
+        expect.objectContaining({ permissionCode: 'config.email.write', active: true }),
+      ])
+    ));
+  });
 });
