@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import api from "./utils/axiosConfig";
 import DataTable from "./DataTable";
 import ActionMenu from './common/ActionMenu';
+import DocumentEmailDialog from './DocumentEmailDialog';
 import { usePermissions } from './utils/PermissionsContext';
 import { useSedes } from '../context/SedesContext';
 import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
@@ -18,6 +19,9 @@ const SalesModule = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [documentEmail, setDocumentEmail] = useState(null);
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailError, setEmailError] = useState("");
   const [clienteEncontrado, setClienteEncontrado] = useState(null);
   const [clientMatches, setClientMatches] = useState([]);
   const [showClientMatches, setShowClientMatches] = useState(false);
@@ -99,11 +103,32 @@ const SalesModule = () => {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      await cargarVentas();
+      const venta = ventas.find((item) => item.id === ventaId);
+      setEmailError("");
+      setDocumentEmail({
+        ventaId,
+        email: venta?.emailComprador || "",
+        title: "Enviar documento de venta",
+        endpoint: `/api/facturas/documento-base/${encodeURIComponent(ventaId)}/enviar-correo`,
+      });
     } catch (err) {
       console.error('Error al generar documento interno de venta', err);
       setError(err?.response?.data?.message || err?.response?.data?.error
         || 'No se pudo generar el documento de la venta. Inténtalo nuevamente.');
+    }
+  };
+
+  const enviarDocumentoPorCorreo = async (email) => {
+    setEmailSending(true);
+    setEmailError("");
+    try {
+      const { data } = await api.post(documentEmail.endpoint, { email });
+      setSuccessMessage(data.message || "Documento enviado al cliente.");
+      setDocumentEmail(null);
+    } catch (emailErr) {
+      setEmailError(emailErr?.response?.data?.message || "No se pudo enviar el documento por correo.");
+    } finally {
+      setEmailSending(false);
     }
   };
 
@@ -164,7 +189,7 @@ const SalesModule = () => {
         setClienteEncontrado(null);
         setError("Cliente no encontrado con ese nit");
       }
-    } catch (err) {
+    } catch {
       setClienteEncontrado(null);
       setError("Cliente no encontrado con ese nit");
     }
@@ -1262,6 +1287,17 @@ const SalesModule = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {documentEmail && (
+          <DocumentEmailDialog
+            title={documentEmail.title}
+            initialEmail={documentEmail.email}
+            error={emailError}
+            sending={emailSending}
+            onClose={() => setDocumentEmail(null)}
+            onSend={enviarDocumentoPorCorreo}
+          />
         )}
 
       </div>

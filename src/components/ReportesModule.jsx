@@ -156,6 +156,20 @@ export default function ReportesModule() {
     }
   };
 
+  const handleGenerateAdminDashboard = async () => {
+    try {
+      const response = await axiosInstance.get('/api/reportes/admin/dashboard/pdf', { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `reporte_administrativo_${new Date().toISOString().slice(0, 10)}.pdf`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      showToast('Error al generar el reporte administrativo', 'error');
+    }
+  };
+
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="space-y-4">
@@ -300,6 +314,15 @@ export default function ReportesModule() {
                     {/* Acciones */}
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
+                        {t.codigo === 'ADMIN_DASHBOARD' && (can('reports.read') || isAdmin) && (
+                          <button
+                            onClick={handleGenerateAdminDashboard}
+                            title="Generar reporte administrativo PDF"
+                            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                          >
+                            <ArrowDownTrayIcon className="h-4 w-4" />
+                          </button>
+                        )}
                         {can('reports.preview') && (t.tieneJrxml || t.tieneJasper) && (
                           <button
                             onClick={() => handlePreview(t)}

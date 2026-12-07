@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OrdenServicio from './OrdenServicio';
 import api from './utils/axiosConfig';
@@ -33,9 +33,10 @@ describe('Acciones de órdenes por permiso', () => {
     state.permissions = [];
     api.get.mockImplementation((url) => Promise.resolve({
       data: url === '/api/servicios-reparacion/listar'
-        ? [{ id: 'OS-1', activo: true, entregado: false, estado: 'ORDEN_SERVICIO_CREADA', fechaIngreso: '2026-01-01' }]
+        ? [{ id: 'OS-1', activo: true, entregado: false, clienteEmail: 'cliente@example.com', estado: 'ORDEN_SERVICIO_CREADA', fechaIngreso: '2026-01-01' }]
         : [],
     }));
+    api.post.mockResolvedValue({ data: { message: 'Enviado' } });
   });
 
   it('no muestra asignación administrativa al técnico aunque tenga ese permiso', () => {
@@ -65,5 +66,30 @@ describe('Acciones de órdenes por permiso', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Acciones' }));
 
     expect(screen.getByRole('menuitem', { name: 'Imprimir orden' })).toBeInTheDocument();
+  });
+
+  it('no permite imprimir órdenes con solo el permiso de lectura', async () => {
+    state.permissions = ['orders.read'];
+    render(<OrdenServicio />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Acciones' }));
+
+    expect(screen.queryByRole('menuitem', { name: 'Imprimir orden' })).not.toBeInTheDocument();
+  });
+
+  it('envía el PDF de la orden a la dirección editable', async () => {
+    state.permissions = ['orders.read', 'orders.pdf'];
+    window.URL.createObjectURL = vi.fn(() => 'blob:orden');
+    window.URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<OrdenServicio />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Acciones' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Imprimir orden' }));
+    fireEvent.change(await screen.findByLabelText('Correo de destino'), { target: { value: 'otro@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/servicios-reparacion/OS-1/enviar-correo',
+      { email: 'otro@example.com' }));
   });
 });

@@ -6,6 +6,7 @@ import { usePermissions } from './utils/PermissionsContext';
 import { useSedes } from '../context/SedesContext';
 import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
 import { confirmarNequiOrden } from './utils/nequiPayment';
+import DocumentEmailDialog from './DocumentEmailDialog';
 
 /**
  * COMPONENTE REFACTORIZADO: OrdenServicio
@@ -55,6 +56,9 @@ export default function OrdenServicio() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [documentEmail, setDocumentEmail] = useState(null);
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailError, setEmailError] = useState("");
   const [tecnicos, setTecnicos] = useState([]);
   const [tecnicosError, setTecnicosError] = useState("");
   const [activeView, setActiveView] = useState("LISTA");
@@ -215,6 +219,13 @@ export default function OrdenServicio() {
     try {
       const response = await api.get(`/api/servicios-reparacion/${encodeURIComponent(ordenId)}/pdf`, { responseType: 'blob' });
       descargarBlobPdf(response.data, `orden-servicio-${ordenId}.pdf`);
+      const orden = ordenes.find((item) => item.id === ordenId) || ordenDetalle;
+      setEmailError("");
+      setDocumentEmail({
+        title: "Enviar orden por correo",
+        email: orden?.clienteEmail || "",
+        endpoint: `/api/servicios-reparacion/${encodeURIComponent(ordenId)}/enviar-correo`,
+      });
     } catch (err) {
       setError(obtenerMensajeError(err, 'No se pudo generar el documento de la orden de servicio'));
     }
@@ -253,6 +264,12 @@ export default function OrdenServicio() {
       try {
         const pdfResponse = await api.get(`/api/servicios-reparacion/${ordenEntregadaId}/pdf-entrega`, { responseType: 'blob' });
         descargarBlobPdf(pdfResponse.data, `entrega-${ordenEntregadaId}.pdf`);
+        setEmailError("");
+        setDocumentEmail({
+          title: "Enviar documento de entrega",
+          email: ordenSeleccionada?.clienteEmail || "",
+          endpoint: `/api/servicios-reparacion/${encodeURIComponent(ordenEntregadaId)}/pdf-entrega/enviar-correo`,
+        });
       } catch (pdfErr) {
         setError('La orden fue entregada, pero no se pudo generar el PDF de entrega');
       }
@@ -262,6 +279,20 @@ export default function OrdenServicio() {
       setError(obtenerMensajeError(err, "Error al entregar la orden"));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const enviarDocumentoPorCorreo = async (email) => {
+    setEmailSending(true);
+    setEmailError("");
+    try {
+      const { data } = await api.post(documentEmail.endpoint, { email });
+      setSuccessMessage(data.message || "Documento enviado al cliente.");
+      setDocumentEmail(null);
+    } catch (emailErr) {
+      setEmailError(obtenerMensajeError(emailErr, "No se pudo enviar el documento por correo"));
+    } finally {
+      setEmailSending(false);
     }
   };
 
@@ -2097,6 +2128,16 @@ export default function OrdenServicio() {
               </div>
             </div>
           </div>
+        )}
+        {documentEmail && (
+          <DocumentEmailDialog
+            title={documentEmail.title}
+            initialEmail={documentEmail.email}
+            error={emailError}
+            sending={emailSending}
+            onClose={() => setDocumentEmail(null)}
+            onSend={enviarDocumentoPorCorreo}
+          />
         )}
       </div>
     </div>

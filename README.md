@@ -39,9 +39,7 @@ El catálogo público permite agregar productos a un carrito persistido en el na
 git clone https://github.com/TU_USUARIO/inventory-frontend.git
 cd inventory-frontend
 
-# 2. Copiar el archivo de ejemplo
-cp .env.example .env.local
-# Editar .env.local → ajustar VITE_API_BASE_URL
+# 2. Configurar .env.test y .env.production en este repositorio
 
 # 3. Instalar dependencias
 npm install
@@ -62,17 +60,12 @@ La app estará disponible en `http://localhost:5173`.
 
 | Archivo | Se versiona | Propósito |
 |---|---|---|
-| `.env` | ✅ Sí | Valores base por defecto (localhost). No contiene secretos. |
-| `.env.development` | ✅ Sí | Defaults específicos para `npm run dev`. |
-| `.env.production` | ✅ Sí | Defaults específicos para `npm run build`. |
-| `.env.example` | ✅ Sí | Plantilla de documentación. Copiar a `.env.local`. |
-| `.env.local` | ❌ No | Overrides personales con mayor prioridad. **Nunca commitear.** |
+| `.env.test` | Sí | URL del backend para pruebas y desarrollo local. |
+| `.env.production` | Sí | URL del backend para el build de producción. |
 
 ### Prioridad de carga (mayor a menor)
 
-```
-.env.local  >  .env.[mode].local  >  .env.[mode]  >  .env
-```
+Vite carga el archivo del modo activo desde este repositorio: `npm run dev` usa `test` y `npm run build` usa `production`.
 
 ### Variables disponibles
 
@@ -83,7 +76,7 @@ La app estará disponible en `http://localhost:5173`.
 ### Casos de uso comunes
 
 ```bash
-# Desarrollo local (backend en el mismo equipo)
+# Pruebas/desarrollo local (backend en el mismo equipo)
 VITE_API_BASE_URL=http://localhost:8080
 
 # Acceso desde la LAN (mismo WiFi, sin tunnel)
@@ -142,7 +135,7 @@ server: {
    # → Obtendrás una URL tipo: https://xxxx-yyyy.trycloudflare.com
    ```
 
-2. Copiar esa URL a `.env.local`:
+2. Copiar esa URL a `.env.test`:
    ```
    VITE_API_BASE_URL=https://xxxx-yyyy.trycloudflare.com
    ```
@@ -157,7 +150,7 @@ server: {
    npm run dev
    ```
 
-> **Nota:** Los tunnels gratuitos de Cloudflare generan una URL diferente en cada reinicio. Actualiza `.env.local` cada vez que reinicies el tunnel del backend.
+> **Nota:** Los tunnels gratuitos de Cloudflare generan una URL diferente en cada reinicio. Actualiza `VITE_API_BASE_URL` en `.env.test` cada vez que reinicies el tunnel del backend.
 
 ---
 

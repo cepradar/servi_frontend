@@ -31,7 +31,7 @@ export const env = {
   /** URL base del backend API (sin slash al final) */
   API_BASE_URL: normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL) || _fallbackApiUrl,
 
-  /** Modo de ejecución actual: 'development' | 'production' */
+  /** Modo de ejecución actual: 'test' | 'production' */
   MODE: import.meta.env.MODE,
 
   /** true cuando se ejecuta con `vite` (desarrollo) */

@@ -60,6 +60,10 @@ const FacturasModule = () => {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      if (tipo === 'pdf' && can('invoices.email')
+          && window.confirm('Factura generada. ¿Desea enviarla por correo al cliente?')) {
+        enviarCorreo(f);
+      }
     } catch (e) {
       setError(errMsg(e, `No se pudo descargar el ${tipo.toUpperCase()}`));
     }
@@ -189,6 +193,17 @@ const FacturasModule = () => {
               onChange={(e) => setEmailDialog((d) => ({ ...d, email: e.target.value }))}
               className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
             />
+            {!String(emailDialog.factura.email || '').trim() && (
+              <p role="status" className="text-sm text-amber-700">
+                El cliente no tiene correo registrado. Puedes indicar uno para este envío o cancelar.
+              </p>
+            )}
+            {String(emailDialog.factura.email || '').trim()
+              && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(emailDialog.factura.email).trim()) && (
+                <p role="status" className="text-sm text-amber-700">
+                  El correo registrado no parece válido. Corrígelo o reemplázalo para este envío.
+                </p>
+              )}
             {emailDialog.error && <p role="alert" className="text-sm text-red-600">{emailDialog.error}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" className="rounded px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" onClick={() => setEmailDialog(null)}>Cancelar</button>

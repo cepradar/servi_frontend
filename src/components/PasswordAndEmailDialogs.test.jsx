@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 const post = vi.fn();
 const get = vi.fn();
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+const storage = new Map();
 
 vi.mock('../api/axiosClient', () => ({ default: { post: (...a) => post(...a), get: (...a) => get(...a) } }));
 vi.mock('./utils/axiosConfig', () => ({ default: { post: (...a) => post(...a), get: (...a) => get(...a) } }));
@@ -19,14 +20,25 @@ import ProfileMenu from './ProfileMenu';
 import FacturasModule from './FacturasModule';
 
 beforeEach(() => {
-  localStorage.clear();
+  vi.stubGlobal('localStorage', {
+    clear: () => storage.clear(),
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: (key) => storage.delete(key),
+  });
+  storage.clear();
   localStorage.setItem('authToken', 'session-token');
   post.mockReset();
   get.mockReset();
   window.prompt = vi.fn(() => { throw new Error('prompt() is not supported.'); });
+  window.confirm = vi.fn(() => false);
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('ProfileMenu change password', () => {
   const openModal = () => {
@@ -92,6 +104,28 @@ describe('FacturasModule email dialog', () => {
     fireEvent.click(await screen.findByText('Correo'));
     expect(screen.getByText('APROBADA (sin verificación)')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Correo de destino'), { target: { value: 'otro@example.com' } });
+    fireEvent.click(screen.getByText('Enviar'));
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/facturacion/7/enviar-correo',
+      { email: 'otro@example.com' }));
+    expect(window.prompt).not.toHaveBeenCalled();
+  });
+
+  it('offers email delivery after downloading the PDF and allows changing the destination', async () => {
+    get.mockImplementation((url) => Promise.resolve({
+      data: url.endsWith('/pendientes') ? [] : url.endsWith('/pdf') ? new Blob(['pdf']) : [factura],
+    }));
+    post.mockResolvedValue({ data: { message: 'Enviado' } });
+    window.confirm.mockReturnValue(true);
+    window.URL.createObjectURL = vi.fn(() => 'blob:factura');
+    window.URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<FacturasModule />);
+
+    fireEvent.click(await screen.findByText('PDF'));
+    const emailInput = await screen.findByLabelText('Correo de destino');
+    expect(emailInput).toHaveValue('cliente@example.com');
+    fireEvent.change(emailInput, { target: { value: 'otro@example.com' } });
     fireEvent.click(screen.getByText('Enviar'));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/facturacion/7/enviar-correo',

@@ -4,6 +4,7 @@ import { usePermissions } from './utils/PermissionsContext';
 import ReportesModule from './ReportesModule';
 import MiscManager from './MiscManager';
 import SedesManager from './SedesManager';
+import EmailMasivoManager from './EmailMasivoManager';
 import {
   UsersIcon,
   ArchiveBoxIcon,
@@ -22,6 +23,7 @@ import {
   BuildingOfficeIcon,
   BuildingOffice2Icon,
   TagIcon,
+  EnvelopeIcon,
 } from '@heroicons/react/24/outline';
 
 const CONFIG_OPTIONS = [
@@ -29,6 +31,7 @@ const CONFIG_OPTIONS = [
   { id: 'reportes',      label: 'Reportes',                        perm: 'reports.read',               Icon: DocumentChartBarIcon },
   { id: 'misc',          label: 'Misceláneas',                     perm: 'config.user-types.read',     anyPerm: ['config.user-types.read', 'config.document-types.read', 'config.appliance-cat.read', 'config.product-cat.read', 'config.service-cat.read', 'config.company.read', 'config.billing.read'], Icon: ArchiveBoxIcon },
   { id: 'sedes',         label: 'Sedes',                           perm: 'config.sedes.read',          Icon: BuildingOffice2Icon },
+  { id: 'correo',        label: 'Correo masivo',                    perm: 'config.email.read',          Icon: EnvelopeIcon },
 ];
 
 const MODULE_CONFIG = [
@@ -590,7 +593,11 @@ export default function ConfigDashboard() {
             <SedesManager />
           )}
 
-          {activeOption !== 'permisos' && activeOption !== 'reportes' && activeOption !== 'misc' && activeOption !== 'sedes' && (
+          {activeOption === 'correo' && (
+            <EmailMasivoManager canWrite={can('config.email.write')} />
+          )}
+
+          {activeOption !== 'permisos' && activeOption !== 'reportes' && activeOption !== 'misc' && activeOption !== 'sedes' && activeOption !== 'correo' && (
             <div className="text-sm text-gray-500">
               Esta seccion estara disponible proximamente.
             </div>
